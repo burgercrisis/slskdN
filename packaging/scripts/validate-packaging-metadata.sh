@@ -98,7 +98,7 @@ expect_literal scripts/create-release-tag.sh 'git status --porcelain'
 expect_literal scripts/create-release-tag.sh 'git ls-remote --exit-code --tags origin "refs/tags/$tag"'
 expect_literal scripts/create-release-tag.sh 'git push origin "$tag"'
 expect_literal scripts/create-release-tag.sh '^build-(main|dev)-'
-expect_literal package.json '"packageManager": "pnpm@12.4.1"'
+expect_literal package.json '"packageManager": "pnpm@12.23.0"'
 expect_literal pnpm-workspace.yaml "- 'src/web'"
 expect_literal pnpm-workspace.yaml "- 'tests/e2e'"
 expect_literal bin/build 'pnpm install --frozen-lockfile'
