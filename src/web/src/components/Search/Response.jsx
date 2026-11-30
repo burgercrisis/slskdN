@@ -1130,6 +1130,31 @@ class Response extends Component {
               footer={
                 <Button.Group fluid size="tiny">
                   <Popup
+                    content={interfaceText("Queue all {count} downloadable files in {directory} from {username}; locked files are skipped.", {
+                      count: tree[directory].filter((file) => !file.locked).length,
+                      directory,
+                      username: response.username,
+                    })}
+                    position="top center"
+                    trigger={
+                      <Button
+                        color="green"
+                        content={interfaceText("Download")}
+                        disabled={
+                          downloadRequest === 'inProgress' ||
+                          tree[directory].filter((file) => !file.locked).length === 0
+                        }
+                        icon="download"
+                        onClick={() =>
+                          this.download(
+                            response.username,
+                            tree[directory].filter((file) => !file.locked),
+                          )
+                        }
+                       {...interfaceTextProps("Download folder")}/>
+                    }
+                   {...interfaceTextProps("Queue all downloadable files in this folder from this peer; locked files are skipped.")}/>
+                  <Popup
                     content={interfaceText("Browse this peer for more files in the same folder before deciding whether the result is complete.")}
                     trigger={
                       <Button

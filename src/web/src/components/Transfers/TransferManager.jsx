@@ -15,6 +15,7 @@ import {
 } from '../../lib/transferViewPreferences';
 import { PlaceholderSegment } from '../Shared';
 import TransferTable from './TransferTable';
+import TransferGroupedTable from './TransferGroupedTable';
 import TransfersHeader from './TransfersHeader';
 import RequestDetailModal from './RequestDetailModal';
 
@@ -26,7 +27,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Button, Input, Menu, Popup } from 'semantic-ui-react';
+import { Button, Checkbox, Input, Menu, Popup } from 'semantic-ui-react';
 import { toast } from 'react-toastify';
 
 const STATUS_FILTERS = [
@@ -112,6 +113,7 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
   const [historyVersion, setHistoryVersion] = useState(0);
   const [searchText, setSearchText] = useState('');
   const [selectedKeys, setSelectedKeys] = useState(() => new Set());
+  const [collapsedKeys, setCollapsedKeys] = useState(() => new Set());
 
   const [autoReplaceEnabled, setAutoReplaceEnabled] = useState(false);
   const [acceleratedEnabled, setAcceleratedEnabled] = useState(false);
@@ -126,7 +128,7 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
     retry: 0,
   });
 
-  const { hideCompleted, statusFilter, sort } = viewState;
+  const { groupBy, hideCompleted, statusFilter, sort } = viewState;
 
   const updateViewState = useCallback((patch) => {
     setViewState((current) => {
@@ -177,6 +179,7 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
     setViewState(loadTransferViewState(activeTab));
     setSearchText('');
     setSelectedKeys(new Set());
+    setCollapsedKeys(new Set());
   }, [activeTab]);
 
   // Seed from REST, stream deltas over SignalR, reconcile indexed deltas on a slow timer.
@@ -816,6 +819,18 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
     [filteredTransfers, selectedKeys],
   );
 
+  const toggleCollapse = useCallback((key) => {
+    setCollapsedKeys((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }, []);
+
   const historyStatus = useMemo(
     () => completedHistoryRef.current[activeTab],
     [activeTab, historyVersion],
@@ -917,6 +932,13 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
               />
             ))}
           </div>
+          <Checkbox
+            checked={groupBy === 'peer-folder'}
+            className="transfer-group-mode-toggle"
+            label={interfaceText("Group by peer/folder")}
+            onChange={(_, data) => updateViewState({ groupBy: data.checked ? 'peer-folder' : 'none' })}
+            toggle
+          />
           <Input
             className="transfer-filter-search"
             icon="search"
@@ -986,6 +1008,29 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
                 : localizedText('All loaded transfers are complete')
           }
           icon={searchText.trim() || statusFilter !== 'all' ? 'filter' : 'check'}
+        />
+      ) : groupBy === 'peer-folder' ? (
+        <TransferGroupedTable
+          direction={activeTab}
+          onCancel={(file) => cancel({ file })}
+          onCancelFiles={(files) => cancelAll(files)}
+          onCancelSelected={() => cancelAll(selectedFiles)}
+          onOpenRequest={(requestId) => setOpenRequestId(requestId)}
+          onRemove={(file) => remove({ file })}
+          onRemoveFiles={(files) => removeAll(files)}
+          onRemoveSelected={() => removeAll(selectedFiles)}
+          onRetry={(file) => retry({ file }).catch(() => {})}
+          onRetryFiles={(files) => retryAll(files)}
+          onRetrySelected={() => retryAll(selectedFiles)}
+          onSelectAll={handleSelectAll}
+          onSelectionChange={handleSelectionChange}
+          onSortChange={(nextSort) => updateViewState({ sort: nextSort })}
+          onToggleCollapse={toggleCollapse}
+          collapsedKeys={collapsedKeys}
+          selectedFiles={selectedFiles}
+          selectedKeys={selectedKeys}
+          sort={sort}
+          transfers={filteredTransfers}
         />
       ) : (
         <TransferTable

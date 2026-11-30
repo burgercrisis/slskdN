@@ -15,26 +15,47 @@ describe('transfer view preferences', () => {
 
   it('round-trips independent preferences for each transfer direction', () => {
     saveTransferViewState('download', {
+      groupBy: 'peer-folder',
       hideCompleted: false,
       statusFilter: 'failed',
       sort: { direction: 'descending', key: 'size' },
     });
     saveTransferViewState('upload', {
+      groupBy: 'none',
       hideCompleted: true,
       statusFilter: 'active',
       sort: { direction: 'ascending', key: 'peer' },
     });
 
     expect(loadTransferViewState('download')).toEqual({
+      groupBy: 'peer-folder',
       hideCompleted: false,
       statusFilter: 'failed',
       sort: { direction: 'descending', key: 'size' },
     });
     expect(loadTransferViewState('upload')).toEqual({
+      groupBy: 'none',
       hideCompleted: true,
       statusFilter: 'active',
       sort: { direction: 'ascending', key: 'peer' },
     });
+  });
+
+  it('defaults new views to the flat (ungrouped) layout', () => {
+    expect(loadTransferViewState('download').groupBy).toBe('none');
+  });
+
+  it('repairs an invalid groupBy value back to the flat layout', () => {
+    localStorage.setItem(
+      'slskdn-transfer-view-preferences',
+      JSON.stringify({
+        download: {
+          groupBy: 'sideways',
+        },
+      }),
+    );
+
+    expect(loadTransferViewState('download').groupBy).toBe('none');
   });
 
   it('defaults new views to newest requests first', () => {

@@ -496,3 +496,87 @@
   font-size: 0.82em !important;
   padding: 4px 10px !important;
 }
+
+/* ── Grouped (peer → folder) view ───────────────────────── */
+
+.transfer-group-mode-toggle {
+  margin-left: 0 !important;
+  vertical-align: middle !important;
+}
+
+.transfer-group-mode-toggle label {
+  font-size: 0.78em !important;
+  padding-left: 2.6em !important;
+  white-space: nowrap;
+}
+
+.transfer-group-header {
+  align-items: center;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.16);
+  box-sizing: border-box;
+  display: flex;
+  font-size: 0.82em;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+.transfer-group-header.is-peer {
+  background: rgba(127, 127, 127, 0.1);
+  font-weight: 600;
+}
+
+.transfer-group-header.is-folder {
+  background: transparent;
+  padding-inline-start: 26px;
+}
+
+.transfer-group-header.is-peer.is-collapsed {
+  background: rgba(127, 127, 127, 0.06);
+}
+
+.transfer-group-header:hover {
+  background: rgba(33, 133, 208, 0.08);
+}
+
+.transfer-group-main {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+}
+
+.transfer-group-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-group-summary {
+  color: var(--slskd-color-subtle, rgba(0, 0, 0, 0.6));
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-group-actions {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.transfer-group-actions .ui.mini.button {
+  font-size: 0.7rem !important;
+  padding: 0.4em 0.55em !important;
+}
+
+.transfer-group-info {
+  display: grid;
+  font-size: 0.82em;
+  gap: 2px;
+  min-width: 160px;
+}

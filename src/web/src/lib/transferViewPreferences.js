@@ -13,11 +13,13 @@ const VALID_STATUS_FILTERS = new Set([
   'failed',
   'queued',
 ]);
+const VALID_GROUP_BY = new Set(['none', 'peer-folder']);
 const SORTABLE_KEYS = new Set(
   ALL_COLUMNS.filter((column) => column.sortable).map((column) => column.key),
 );
 
 export const DEFAULT_TRANSFER_VIEW_STATE = {
+  groupBy: 'none',
   hideCompleted: true,
   statusFilter: 'all',
   sort: { direction: 'descending', key: 'requested' },
@@ -43,6 +45,9 @@ const normalizeSort = (sort) => ({
 });
 
 const normalizeState = (state) => ({
+  groupBy: VALID_GROUP_BY.has(state?.groupBy)
+    ? state.groupBy
+    : DEFAULT_TRANSFER_VIEW_STATE.groupBy,
   hideCompleted: typeof state?.hideCompleted === 'boolean'
     ? state.hideCompleted
     : DEFAULT_TRANSFER_VIEW_STATE.hideCompleted,

@@ -8,6 +8,11 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
+import { vi } from 'vitest';
+
+vi.mock('../../lib/transfers', () => ({
+  download: vi.fn(() => Promise.resolve()),
+}));
 
 describe('Search Response action routes', () => {
   it('encodes search and item identifiers per route segment', () => {
@@ -79,5 +84,38 @@ describe('Search Response actions', () => {
     expect(await screen.findByText(
       'Select one or more files before starting a peer download.',
     )).toBeInTheDocument();
+  });
+
+  it('downloads every non-locked file in a folder with one click', async () => {
+    const user = userEvent.setup();
+    const transfers = await import('../../lib/transfers');
+    transfers.download.mockClear();
+
+    render(
+      <MemoryRouter>
+        <Response
+          response={{
+            files: [
+              { filename: 'Dir/a.flac', size: 10 },
+              { filename: 'Dir/b.flac', size: 20 },
+            ],
+            hasFreeUploadSlot: true,
+            lockedFiles: [{ filename: 'Dir/c.flac', size: 30 }],
+            username: 'alice',
+          }}
+          searchId="search-1"
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Download folder' }));
+
+    expect(transfers.download).toHaveBeenCalledTimes(1);
+    const [request] = transfers.download.mock.calls[0];
+    expect(request.username).toBe('alice');
+    expect(request.files.map((file) => file.filename)).toEqual([
+      'Dir/a.flac',
+      'Dir/b.flac',
+    ]);
   });
 });
