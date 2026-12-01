@@ -1,0 +1,55 @@
+/* <copyright file="LockablePanel.css" company="slskdN Team">
+   Copyright (c) slskdN Team. All rights reserved.
+   </copyright> */
+
+.lockable-panel {
+  position: relative;
+}
+
+/* Pinned panels stick below the fixed nav and stack using the provider-set
+   --pin-offset (sum of the heights of pinned panels above this one). */
+.lockable-panel.is-pinned {
+  position: sticky;
+  top: calc(var(--pin-top, var(--slskdn-nav-height, 58px)) + var(--pin-offset, 0px));
+  z-index: 60;
+  background: var(--slskd-secondary-background, var(--smui-modal-background, #1b1c1d));
+  border-bottom: 1px solid var(--slskd-tertiary-border-color, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+.lockable-panel__pin {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  z-index: 3;
+  align-items: center;
+  background: var(--slskd-secondary-background, #2f3037);
+  border: 1px solid var(--slskd-tertiary-border-color, rgba(255, 255, 255, 0.15));
+  border-radius: 999px;
+  color: var(--slskd-color, #ddd);
+  cursor: pointer;
+  display: inline-flex;
+  height: 22px;
+  justify-content: center;
+  opacity: 0.85;
+  padding: 0;
+  transition: opacity 0.15s ease, background 0.15s ease;
+  width: 22px;
+}
+
+.lockable-panel__pin:hover,
+.lockable-panel__pin:focus-visible {
+  opacity: 1;
+}
+
+.lockable-panel.is-pinned .lockable-panel__pin {
+  background: var(--slskdn-accent-primary, #2185d0);
+  color: #fff;
+  opacity: 1;
+}
+
+@media (max-width: 684px) {
+  .lockable-panel__pin {
+    right: 6px;
+  }
+}

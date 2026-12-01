@@ -48,6 +48,7 @@ import DiscoveryGraphModal from '../DiscoveryGraphModal';
 import Response from '../Response';
 import SearchDetailHeader from './SearchDetailHeader';
 import SearchFilterModal from './SearchFilterModal';
+import LockablePanel from '../../Shared/LockablePanel';
 import { WishlistModal } from '../../Wishlist/Wishlist';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
@@ -907,6 +908,7 @@ const SearchDetail = ({
 
   return (
     <>
+      <LockablePanel id="search-detail-header">
       <SearchDetailHeader
         creating={creating}
         deletingWishlist={deletingWishlist}
@@ -924,6 +926,7 @@ const SearchDetail = ({
         stopping={stopping}
         wishlistItemId={wishlistItemId}
       />
+      </LockablePanel>
       <Switch
         loading={loading && <LoaderSegment />}
         searching={
@@ -956,6 +959,7 @@ const SearchDetail = ({
           open={graphOpen}
         />
         {loaded && (
+          <LockablePanel id="search-detail-options">
           <Segment
             className="search-options"
             raised
@@ -1205,6 +1209,7 @@ const SearchDetail = ({
               value={resultFilters}
              {...interfaceTextProps("lackluster container -bothersome iscbr|isvbr islossless|islossy minbr:320 minfilesize:100mb maxfilesize:2gb minfilesinfolder:8 minlength:5000")}/>
           </Segment>
+          </LockablePanel>
         )}
         {loaded && albumCandidates.length > 0 && (
           <Segment

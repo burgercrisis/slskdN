@@ -28,6 +28,7 @@ import { PlayerProvider } from './Player/PlayerContext';
 import PrimaryNavigation from './PrimaryNavigation';
 import ErrorSegment from './Shared/ErrorSegment';
 import Footer from './Shared/Footer';
+import { PinnedPanelsProvider } from '../lib/pinnedPanels';
 import ThemeMenu from './ThemeMenu';
 import React, { Component, Suspense } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -712,12 +713,14 @@ class App extends Component {
                     </Segment>
                   }
                 >
+                  <PinnedPanelsProvider>
                   <AppRoutes
                     applicationOptions={applicationOptions}
                     applicationState={applicationState}
                     isAgent={isAgent}
                     theme={semanticTheme}
                   />
+                </PinnedPanelsProvider>
                 </Suspense>
               </AppContext.Provider>
             </Sidebar.Pusher>
