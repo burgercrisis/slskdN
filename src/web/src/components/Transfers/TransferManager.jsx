@@ -414,6 +414,21 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
     }
   }, [store]);
 
+  const loadAllActiveTransfers = useCallback(async (pageDirection) => {
+    const status = activeTransferPagesRef.current[pageDirection];
+    if (document.hidden || status.loading) return;
+
+    // Page through the remaining active/unsuccessful records until the server
+    // reports no more. The cursor check guards against retry loops on error.
+    let guard = 0;
+    while (status.hasMore && !document.hidden && guard < 1_000) {
+      const before = status.afterId;
+      await loadMoreActiveTransfers(pageDirection);
+      if (status.afterId === before) break;
+      guard += 1;
+    }
+  }, [loadMoreActiveTransfers]);
+
   useEffect(() => {
     if (hideCompleted || !initialSnapshotLoaded) return undefined;
 
@@ -1046,22 +1061,40 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
              {...interfaceTextProps("Load the next 250 successful transfers from the server without loading the entire history.")}/>
           )}
           {activePageStatus.hasMore && (
-            <Popup
-              content={interfaceText('Load the next 100 active and unsuccessful transfer records from the server. Selection and live updates are retained as more rows arrive.')}
-              trigger={(
-                <Button
-                  content={t('Load more transfers')}
-                  lang={languageFor('Load more transfers')}
-                  dir={directionFor('Load more transfers')}
-                  disabled={activePageStatus.loading}
-                  icon="ellipsis horizontal"
-                  loading={activePageStatus.loading}
-                  onClick={() => loadMoreActiveTransfers(activeTab)}
-                  size="small"
-                />
-              )}
-             {...interfaceTextProps('Load the next 100 active and unsuccessful transfer records from the server. Selection and live updates are retained as more rows arrive.')}
-            />
+            <>
+              <Popup
+                content={interfaceText('Load the next 100 active and unsuccessful transfer records from the server. Selection and live updates are retained as more rows arrive.')}
+                trigger={(
+                  <Button
+                    content={t('Load more transfers')}
+                    lang={languageFor('Load more transfers')}
+                    dir={directionFor('Load more transfers')}
+                    disabled={activePageStatus.loading}
+                    icon="ellipsis horizontal"
+                    loading={activePageStatus.loading}
+                    onClick={() => loadMoreActiveTransfers(activeTab)}
+                    size="small"
+                  />
+                )}
+               {...interfaceTextProps('Load the next 100 active and unsuccessful transfer records from the server. Selection and live updates are retained as more rows arrive.')}
+              />
+              <Popup
+                content={interfaceText('Load every remaining active and unsuccessful transfer record from the server in one step.')}
+                trigger={(
+                  <Button
+                    content={t('Load all remaining')}
+                    lang={languageFor('Load all remaining')}
+                    dir={directionFor('Load all remaining')}
+                    disabled={activePageStatus.loading}
+                    icon="plus"
+                    loading={activePageStatus.loading}
+                    onClick={() => loadAllActiveTransfers(activeTab)}
+                    size="small"
+                  />
+                )}
+               {...interfaceTextProps('Load every remaining active and unsuccessful transfer record from the server in one step.')}
+              />
+            </>
           )}
         </div>
       )}
