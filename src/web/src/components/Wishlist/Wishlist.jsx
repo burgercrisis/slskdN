@@ -1015,7 +1015,7 @@ const FilterPresetButtons = ({ filter, onChange }) => (
   </div>
 );
 
-const WishlistModal = ({ item, onClose, onSave }) => {
+export const WishlistModal = ({ item, onClose, onSave }) => {
   useInterfaceLanguage();
   const [searchText, setSearchText] = useState(item?.searchText || '');
   const [filter, setFilter] = useState(item?.filter || '');

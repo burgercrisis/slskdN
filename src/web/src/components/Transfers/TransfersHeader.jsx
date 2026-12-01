@@ -18,7 +18,7 @@ import DownloadExclusionsModal from './DownloadExclusionsModal';
 import ShrinkableDropdownButton from '../Shared/ShrinkableDropdownButton';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 
-import { Checkbox, Icon, Popup, Segment } from 'semantic-ui-react';
+import { Icon, Popup, Segment } from 'semantic-ui-react';
 
 const getRetryableFiles = ({ files, retryOption }) => {
   switch (retryOption) {
@@ -287,15 +287,16 @@ const TransfersHeader = ({
           content={interfaceText("Allow slow or stalled downloads to use verified alternate sources. Soulseek peers use sequential failover; true multipart chunking is reserved for trusted slskdN mesh peers.")}
           position="bottom right"
           trigger={
-            <Checkbox
-              checked={acceleratedEnabled}
-              className="accelerated-downloads-toggle"
+            <button
+              aria-pressed={acceleratedEnabled}
+              className={`transfer-chip${acceleratedEnabled ? ' is-active' : ''}`}
               disabled={!server.isConnected}
               hidden={direction === 'upload'}
-              label={localizedText('Accelerated')}
-              onChange={(_, data) => onAcceleratedChange?.(data.checked)}
-              toggle
-            />
+              onClick={() => onAcceleratedChange?.(!acceleratedEnabled)}
+              type="button"
+            >
+              {localizedText('Accelerated')}
+            </button>
           }
          {...interfaceTextProps("Allow slow or stalled downloads to use verified alternate sources. Soulseek peers use sequential failover; true multipart chunking is reserved for trusted slskdN mesh peers.")}/>
         <Nbsp />
@@ -303,15 +304,16 @@ const TransfersHeader = ({
           content={interfaceText("Automatically find and replace stuck downloads with alternative sources. Replacements must be within {autoReplaceThreshold}% file size. This is separate from automatic retry of failed downloads; disable transfers.download.auto_retry.enabled to stop those retries.", { "autoReplaceThreshold": (autoReplaceThreshold) })}
           position="bottom right"
           trigger={
-            <Checkbox
-              checked={autoReplaceEnabled}
-              className="auto-replace-toggle"
+            <button
+              aria-pressed={autoReplaceEnabled}
+              className={`transfer-chip${autoReplaceEnabled ? ' is-active' : ''}`}
               disabled={!server.isConnected}
               hidden={direction === 'upload'}
-              label={localizedText('Auto-Replace')}
-              onChange={(_, data) => onAutoReplaceChange?.(data.checked)}
-              toggle
-            />
+              onClick={() => onAutoReplaceChange?.(!autoReplaceEnabled)}
+              type="button"
+            >
+              {localizedText('Auto-Replace')}
+            </button>
           }
          {...interfaceTextProps("Automatically find and replace stuck downloads with alternative sources. Replacements must be within {autoReplaceThreshold}% file size. This is separate from automatic retry of failed downloads; disable transfers.download.auto_retry.enabled to stop those retries.")}/>
         <Nbsp />
@@ -321,15 +323,16 @@ const TransfersHeader = ({
             : 'Remember this preference in the browser. Enable remote configuration to apply it to the daemon so replies are sent even when you are not on this pane.')}
           position="bottom right"
           trigger={
-            <Checkbox
-              checked={humanCheckAutoResponseEnabled}
-              className="human-check-auto-response-toggle"
+            <button
+              aria-pressed={humanCheckAutoResponseEnabled}
+              className={`transfer-chip${humanCheckAutoResponseEnabled ? ' is-active' : ''}`}
               disabled={humanCheckSaving}
               hidden={direction === 'upload'}
-              label={localizedText(humanCheckError ? 'Auto Reply (local)' : 'Auto Reply')}
-              onChange={(_, data) => setHumanCheckAutoResponse(data.checked)}
-              toggle
-            />
+              onClick={() => setHumanCheckAutoResponse(!humanCheckAutoResponseEnabled)}
+              type="button"
+            >
+              {localizedText(humanCheckError ? 'Auto Reply (local)' : 'Auto Reply')}
+            </button>
           }
         />
         <Nbsp />
@@ -337,13 +340,14 @@ const TransfersHeader = ({
           content={interfaceText("Hide successful 100% transfers from the list. Failed, aborted, timed-out, and rejected downloads stay visible for retry or review.")}
           position="bottom right"
           trigger={
-            <Checkbox
-              checked={hideCompleted}
-              className="hide-completed-toggle"
-              label={interfaceText("Hide Complete")}
-              onChange={(_, data) => onHideCompletedChange?.(data.checked)}
-              toggle
-             {...interfaceTextProps("Hide Complete")}/>
+            <button
+            aria-pressed={hideCompleted}
+            className={`transfer-chip${hideCompleted ? ' is-active' : ''}`}
+            onClick={() => onHideCompletedChange?.(!hideCompleted)}
+            type="button"
+          >
+            {localizedText('Hide Complete')}
+          </button>
           }
          {...interfaceTextProps("Hide successful 100% transfers from the list. Failed, aborted, timed-out, and rejected downloads stay visible for retry or review.")}/>
           </Div>

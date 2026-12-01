@@ -48,6 +48,7 @@ import DiscoveryGraphModal from '../DiscoveryGraphModal';
 import Response from '../Response';
 import SearchDetailHeader from './SearchDetailHeader';
 import SearchFilterModal from './SearchFilterModal';
+import { WishlistModal } from '../../Wishlist/Wishlist';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
@@ -231,6 +232,7 @@ const SearchDetail = ({
   const [graphRequest, setGraphRequest] = useState(null);
   const [confirmDeleteWishlist, setConfirmDeleteWishlist] = useState(false);
   const [deletingWishlist, setDeletingWishlist] = useState(false);
+  const [wishlistModalOpen, setWishlistModalOpen] = useState(false);
   const wishlistItemId = useWishlistItemMatch(search);
 
   const fetchUserNotes = useCallback(async ({ isCancelled } = {}) => {
@@ -394,6 +396,11 @@ const SearchDetail = ({
     } finally {
       setDeletingWishlist(false);
     }
+  };
+
+  const handleSaveWishlist = async (values) => {
+    await wishlistAPI.create(values);
+    toast.success(localized('Saved to Wishlist.'));
   };
 
   // Sync hasSavedDefault across tabs/searches when localStorage changes
@@ -1100,6 +1107,20 @@ const SearchDetail = ({
                       />
                     )}
                   />
+                  <Popup
+                    content={localized('Save the current search and filter to the Wishlist for automatic future searches.')}
+                    trigger={(
+                      <Button
+                        aria-label={interfaceText("Save to Wishlist")}
+                        lang={languageFor('Save to Wishlist')}
+                        dir={directionFor('Save to Wishlist')}
+                        color="green"
+                        icon="star"
+                        onClick={() => setWishlistModalOpen(true)}
+                        title={t('Save to Wishlist')}
+                      />
+                    )}
+                   {...interfaceTextProps('Save the current search and filter to the Wishlist for automatic future searches.')}/>
                   {hasSavedDefault && (
                     <Popup
                       content={localized('Remove the saved default filter from this browser.')}
@@ -1464,7 +1485,20 @@ const SearchDetail = ({
             {localized('Delete')}
           </Button>
         </Modal.Actions>
-      </Modal>
+</Modal>
+      {wishlistModalOpen && (
+        <WishlistModal
+          item={{
+            autoDownload: false,
+            enabled: true,
+            filter: resultFilters,
+            maxResults: 100,
+            searchText: search.searchText,
+          }}
+          onClose={() => setWishlistModalOpen(false)}
+          onSave={handleSaveWishlist}
+        />
+      )}
     </>
   );
 };
