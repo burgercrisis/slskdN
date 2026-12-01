@@ -44,8 +44,11 @@ vi.mock('../../../lib/users', () => ({
   getGroups: vi.fn(async () => ({})),
 }));
 vi.mock('../../../lib/wishlist', () => ({
+  create: vi.fn(),
+  get: vi.fn(),
   getIgnoredResults: vi.fn(async () => []),
   ignoreResult: vi.fn(),
+  remove: vi.fn(),
 }));
 vi.mock('../DiscoveryGraphModal', () => ({ default: () => null }));
 vi.mock('../Response', () => ({

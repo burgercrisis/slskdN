@@ -44,4 +44,58 @@ describe('SearchDetailHeader', () => {
     expect(onRemove).not.toHaveBeenCalled();
     expect(onStop).not.toHaveBeenCalled();
   });
+
+  it('offers a delete wishlist item action only for wishlist searches', () => {
+    const onDeleteWishlist = vi.fn();
+    const search = {
+      isComplete: true,
+      searchText: 'ambient music',
+      state: 'Completed, TimedOut',
+    };
+
+    const { rerender } = render(
+      <SearchDetailHeader
+        creating={false}
+        deletingWishlist={false}
+        disabled={false}
+        loaded
+        loading={false}
+        onCreate={vi.fn()}
+        onDeleteWishlist={onDeleteWishlist}
+        onOpenGraph={vi.fn()}
+        onRemove={vi.fn()}
+        onStop={vi.fn()}
+        removing={false}
+        search={search}
+        stopping={false}
+        wishlistItemId="wishlist-item"
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: 'Delete wishlist item ambient music' });
+    fireEvent.click(button);
+    expect(onDeleteWishlist).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <SearchDetailHeader
+        creating={false}
+        deletingWishlist={false}
+        disabled={false}
+        loaded
+        loading={false}
+        onCreate={vi.fn()}
+        onDeleteWishlist={onDeleteWishlist}
+        onOpenGraph={vi.fn()}
+        onRemove={vi.fn()}
+        onStop={vi.fn()}
+        removing={false}
+        search={search}
+        stopping={false}
+      />,
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'Delete wishlist item ambient music' }),
+    ).not.toBeInTheDocument();
+  });
 });

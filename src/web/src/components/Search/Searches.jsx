@@ -718,6 +718,7 @@ const Searches = ({ server } = {}) => {
           creating={creating}
           disabled={!normalizedServer.isConnected}
           onCreate={create}
+          onNavigate={routerNavigate}
           onRemove={remove}
           onStop={stop}
           removing={removing}

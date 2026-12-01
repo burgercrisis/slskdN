@@ -155,6 +155,7 @@ const SearchDetail = ({
   creating,
   disabled,
   onCreate,
+  onNavigate,
   onRemove,
   onStop,
   removing,
@@ -227,6 +228,8 @@ const SearchDetail = ({
   const [graphLoading, setGraphLoading] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
   const [graphRequest, setGraphRequest] = useState(null);
+  const [confirmDeleteWishlist, setConfirmDeleteWishlist] = useState(false);
+  const [deletingWishlist, setDeletingWishlist] = useState(false);
 
   const fetchUserNotes = useCallback(async ({ isCancelled } = {}) => {
     try {
@@ -330,6 +333,64 @@ const SearchDetail = ({
     } catch (error_) {
       console.error(error_);
       toast.error(localizedError(error_, 'Could not ignore this Wishlist result.'));
+    }
+  };
+
+  const handleUndoDeleteWishlist = async (item) => {
+    try {
+      await wishlistAPI.create({
+        searchText: item.searchText,
+        filter: item.filter ?? '',
+        enabled: item.enabled ?? true,
+        autoDownload: item.autoDownload ?? false,
+        maxResults: item.maxResults ?? 100,
+        maxDownloads: item.maxDownloads ?? null,
+      });
+      toast.success(localized('Wishlist item restored.'));
+    } catch (error_) {
+      toast.error(localizedError(error_, 'Could not restore the Wishlist item.'));
+    }
+  };
+
+  const handleDeleteWishlist = async () => {
+    const id = search.wishlistItemId;
+    if (!id) {
+      setConfirmDeleteWishlist(false);
+      return;
+    }
+
+    setDeletingWishlist(true);
+
+    // Capture the item first so the toast can offer a real Undo.
+    let item = null;
+    try {
+      item = await wishlistAPI.get(id);
+    } catch (error_) {
+      console.error('Failed to load wishlist item before deletion', error_);
+    }
+
+    try {
+      await wishlistAPI.remove(id);
+      setConfirmDeleteWishlist(false);
+
+      if (item) {
+        toast.info(
+          <div>
+            {localized('Wishlist item deleted.')}{' '}
+            <Button onClick={() => handleUndoDeleteWishlist(item)} size="mini">
+              {localized('Undo')}
+            </Button>
+          </div>,
+        );
+      } else {
+        toast.info(localized('Wishlist item deleted.'));
+      }
+
+      onNavigate?.('/wishlist');
+    } catch (error_) {
+      toast.error(localizedError(error_, 'Could not delete the Wishlist item.'));
+    } finally {
+      setDeletingWishlist(false);
     }
   };
 
@@ -801,16 +862,19 @@ const SearchDetail = ({
     <>
       <SearchDetailHeader
         creating={creating}
+        deletingWishlist={deletingWishlist}
         disabled={disabled}
         loaded={loaded}
         loading={loading}
         onCreate={create}
+        onDeleteWishlist={() => setConfirmDeleteWishlist(true)}
         onOpenGraph={openSearchGraph}
         onRemove={remove}
         onStop={onStop}
         removing={removing}
         search={search}
         stopping={stopping}
+        wishlistItemId={search.wishlistItemId}
       />
       <Switch
         loading={loading && <LoaderSegment />}
@@ -1372,6 +1436,22 @@ const SearchDetail = ({
           />
         </Modal.Actions>
       </Modal>
+      <Confirm
+        cancelButton={<Button>{localized('Cancel')}</Button>}
+        confirmButton={
+          <Button loading={deletingWishlist} negative>
+            {localized('Delete')}
+          </Button>
+        }
+        content={localized(
+          'Delete wishlist item "{search}"? This removes it from the Wishlist and stops tracking future searches.',
+          { search: search.searchText },
+        )}
+        header={localized('Delete wishlist item')}
+        onCancel={() => setConfirmDeleteWishlist(false)}
+        onConfirm={handleDeleteWishlist}
+        open={confirmDeleteWishlist}
+      />
     </>
   );
 };

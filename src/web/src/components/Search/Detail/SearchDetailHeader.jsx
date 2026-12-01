@@ -79,16 +79,19 @@ const StopOrDeleteButton = ({
 
 const SearchDetailHeader = ({
   creating,
+  deletingWishlist,
   disabled,
   loaded,
   loading,
   onCreate,
+  onDeleteWishlist,
   onOpenGraph,
   onRemove,
   onStop,
   removing,
   search,
   stopping,
+  wishlistItemId,
 }) => {
   const { t, languageFor, directionFor } = useInterfaceLanguage();
   const isSmallScreen = useMediaQuery({ query: '(max-width: 899px)' });
@@ -137,6 +140,23 @@ const SearchDetailHeader = ({
     />
   );
 
+  const wishlistDeleteSource = 'Delete wishlist item {search}';
+  const wishlistDeleteButton = wishlistItemId ? (
+    <Button
+      aria-label={t(wishlistDeleteSource, { search: searchText })}
+      dir={directionFor(wishlistDeleteSource)}
+      disabled={working}
+      icon={isSmallScreen && !isTinyScreen}
+      lang={languageFor(wishlistDeleteSource)}
+      loading={deletingWishlist}
+      negative
+      onClick={onDeleteWishlist}
+    >
+      <Icon name="trash alternate" />
+      {(!isSmallScreen || isTinyScreen) && <LocalizedText source="Delete wishlist item" />}
+    </Button>
+  ) : null;
+
   return (
     <>
       <Segment className="search-detail-header-segment" raised>
@@ -174,6 +194,13 @@ const SearchDetailHeader = ({
               position="top center"
               trigger={<span>{stopButton}</span>}
             />
+            {wishlistDeleteButton && (
+              <Popup
+                content={<LocalizedText source="Remove this wishlist item and stop tracking future searches." />}
+                position="top center"
+                trigger={<span>{wishlistDeleteButton}</span>}
+              />
+            )}
           </div>
         )}
       </Segment>
@@ -207,6 +234,13 @@ const SearchDetailHeader = ({
             position="top center"
             trigger={<span>{stopButton}</span>}
           />
+          {wishlistDeleteButton && (
+            <Popup
+              content={<LocalizedText source="Remove this wishlist item and stop tracking future searches." />}
+              position="top center"
+              trigger={<span>{wishlistDeleteButton}</span>}
+            />
+          )}
         </Segment>
       )}
     </>
