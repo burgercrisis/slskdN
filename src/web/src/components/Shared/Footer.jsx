@@ -329,7 +329,7 @@ class Footer extends Component {
               target="_blank"
               title={interfaceText("slskdN project")}
              {...interfaceTextProps("slskdN project")}>
-              <LocalizedText source={"slskdN"} /></a>
+              <LocalizedText source={"slskdN++"} /></a>
             <span className="slskdn-footer-note"><LocalizedText source={"unofficial fork of"} /></span>
             <a
               href={SLSKD_GITHUB}
@@ -337,7 +337,7 @@ class Footer extends Component {
               target="_blank"
               title={interfaceText("slskd upstream project")}
              {...interfaceTextProps("slskd upstream project")}>
-              <LocalizedText source={"slskd"} /></a>
+              <LocalizedText source={"slskdN and slskd"} /></a>
           </span>
         </footer>
       );
@@ -374,7 +374,7 @@ class Footer extends Component {
                   target="_blank"
                   title={interfaceText("slskdN project")}
                  {...interfaceTextProps("slskdN project")}>
-                  <LocalizedText source={"slskdN"} /></a>
+                  <LocalizedText source={"slskdN++"} /></a>
                 <span className="slskdn-footer-note"><LocalizedText source={"unofficial fork of"} /></span>
                 <a
                   href={SLSKD_GITHUB}
@@ -382,7 +382,7 @@ class Footer extends Component {
                   target="_blank"
                   title={interfaceText("slskd upstream project")}
                  {...interfaceTextProps("slskd upstream project")}>
-                  <LocalizedText source={"slskd"} /></a>
+                  <LocalizedText source={"slskdN and slskd"} /></a>
               </span>
               <a
                 className={`slskdn-footer-build ${isUpdateAvailable ? 'update-available' : ''}`}
