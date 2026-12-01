@@ -12,6 +12,14 @@
   width: 100%;
 }
 
+/* Keep the wishlist delete confirmation content on the themed modal surface
+   instead of Semantic's default white content area. */
+.ui.modal.wishlist-delete-confirm > .header,
+.ui.modal.wishlist-delete-confirm > .content {
+  background: var(--smui-modal-background) !important;
+  color: var(--smui-modal-color) !important;
+}
+
 .search-container:last-child {
   margin-bottom: 16px;
 }

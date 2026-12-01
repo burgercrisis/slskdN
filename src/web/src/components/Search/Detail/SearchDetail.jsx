@@ -1438,22 +1438,33 @@ const SearchDetail = ({
           />
         </Modal.Actions>
       </Modal>
-      <Confirm
-        cancelButton={<Button>{localized('Cancel')}</Button>}
-        confirmButton={
-          <Button loading={deletingWishlist} negative>
+      <Modal
+        className="wishlist-delete-confirm"
+        open={confirmDeleteWishlist}
+        onClose={() => setConfirmDeleteWishlist(false)}
+        size="small"
+        closeIcon
+      >
+        <Modal.Header>{localized('Delete wishlist item')}</Modal.Header>
+        <Modal.Content>
+          {localized(
+            'Delete wishlist item "{search}"? This removes it from the Wishlist and stops tracking future searches.',
+            { search: search.searchText },
+          )}
+        </Modal.Content>
+        <Modal.Actions>
+          <Button onClick={() => setConfirmDeleteWishlist(false)}>
+            {localized('Cancel')}
+          </Button>
+          <Button
+            loading={deletingWishlist}
+            negative
+            onClick={handleDeleteWishlist}
+          >
             {localized('Delete')}
           </Button>
-        }
-        content={localized(
-          'Delete wishlist item "{search}"? This removes it from the Wishlist and stops tracking future searches.',
-          { search: search.searchText },
-        )}
-        header={localized('Delete wishlist item')}
-        onCancel={() => setConfirmDeleteWishlist(false)}
-        onConfirm={handleDeleteWishlist}
-        open={confirmDeleteWishlist}
-      />
+        </Modal.Actions>
+      </Modal>
     </>
   );
 };
