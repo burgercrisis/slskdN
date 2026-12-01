@@ -499,17 +499,6 @@
 
 /* ── Grouped (peer → folder) view ───────────────────────── */
 
-.transfer-group-mode-toggle {
-  margin-left: 0 !important;
-  vertical-align: middle !important;
-}
-
-.transfer-group-mode-toggle label {
-  font-size: 0.78em !important;
-  padding-left: 2.6em !important;
-  white-space: nowrap;
-}
-
 .transfer-group-header {
   align-items: center;
   border-bottom: 1px solid rgba(127, 127, 127, 0.16);

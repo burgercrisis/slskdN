@@ -13,6 +13,11 @@ import {
   loadTransferViewState,
   saveTransferViewState,
 } from '../../lib/transferViewPreferences';
+import {
+  folderGroupKey,
+  groupTransfersByPeerFolder,
+  peerGroupKey,
+} from '../../lib/transferGrouping';
 import { PlaceholderSegment } from '../Shared';
 import TransferTable from './TransferTable';
 import TransferGroupedTable from './TransferGroupedTable';
@@ -27,7 +32,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Button, Checkbox, Input, Menu, Popup } from 'semantic-ui-react';
+import { Button, Input, Menu, Popup } from 'semantic-ui-react';
 import { toast } from 'react-toastify';
 
 const STATUS_FILTERS = [
@@ -831,6 +836,51 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
     });
   }, []);
 
+  const { peerGroupKeys, folderGroupKeys } = useMemo(() => {
+    const groups = groupTransfersByPeerFolder(filteredTransfers);
+    return {
+      peerGroupKeys: groups.map((group) => peerGroupKey(group.username)),
+      folderGroupKeys: groups.flatMap((group) =>
+        group.folders.map((folder) =>
+          folderGroupKey(group.username, folder.directory))),
+    };
+  }, [filteredTransfers]);
+
+  const toggleAllPeers = useCallback(() => {
+    setCollapsedKeys((previous) => {
+      const next = new Set(previous);
+      const collapse = peerGroupKeys.every((key) => !previous.has(key));
+      for (const key of peerGroupKeys) {
+        if (collapse) {
+          next.add(key);
+        } else {
+          next.delete(key);
+        }
+      }
+      return next;
+    });
+  }, [peerGroupKeys]);
+
+  const toggleAllFolders = useCallback(() => {
+    setCollapsedKeys((previous) => {
+      const next = new Set(previous);
+      const collapse = folderGroupKeys.every((key) => !previous.has(key));
+      for (const key of folderGroupKeys) {
+        if (collapse) {
+          next.add(key);
+        } else {
+          next.delete(key);
+        }
+      }
+      return next;
+    });
+  }, [folderGroupKeys]);
+
+  const allPeersExpanded = peerGroupKeys.length > 0
+    && peerGroupKeys.every((key) => !collapsedKeys.has(key));
+  const allFoldersExpanded = folderGroupKeys.length > 0
+    && folderGroupKeys.every((key) => !collapsedKeys.has(key));
+
   const historyStatus = useMemo(
     () => completedHistoryRef.current[activeTab],
     [activeTab, historyVersion],
@@ -932,13 +982,42 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
               />
             ))}
           </div>
-          <Checkbox
-            checked={groupBy === 'peer-folder'}
-            className="transfer-group-mode-toggle"
-            label={interfaceText("Group by peer/folder")}
-            onChange={(_, data) => updateViewState({ groupBy: data.checked ? 'peer-folder' : 'none' })}
-            toggle
-          />
+          <button
+            aria-pressed={groupBy === 'peer-folder'}
+            className={`transfer-chip${groupBy === 'peer-folder' ? ' is-active' : ''}`}
+            dir={directionFor('Group by peer/folder')}
+            lang={languageFor('Group by peer/folder')}
+            onClick={() =>
+              updateViewState({
+                groupBy: groupBy === 'peer-folder' ? 'none' : 'peer-folder',
+              })
+            }
+            type="button"
+          >
+            {t('Group by peer/folder')}
+          </button>
+          {groupBy === 'peer-folder' && (
+            <>
+              <button
+                className="transfer-chip"
+                dir={directionFor(allPeersExpanded ? 'Collapse all peers' : 'Expand all peers')}
+                lang={languageFor(allPeersExpanded ? 'Collapse all peers' : 'Expand all peers')}
+                onClick={toggleAllPeers}
+                type="button"
+              >
+                {t(allPeersExpanded ? 'Collapse all peers' : 'Expand all peers')}
+              </button>
+              <button
+                className="transfer-chip"
+                dir={directionFor(allFoldersExpanded ? 'Collapse all folders' : 'Expand all folders')}
+                lang={languageFor(allFoldersExpanded ? 'Collapse all folders' : 'Expand all folders')}
+                onClick={toggleAllFolders}
+                type="button"
+              >
+                {t(allFoldersExpanded ? 'Collapse all folders' : 'Expand all folders')}
+              </button>
+            </>
+          )}
           <Input
             className="transfer-filter-search"
             icon="search"
