@@ -233,6 +233,11 @@ const SearchDetail = ({
   const [confirmDeleteWishlist, setConfirmDeleteWishlist] = useState(false);
   const [deletingWishlist, setDeletingWishlist] = useState(false);
   const [wishlistModalOpen, setWishlistModalOpen] = useState(false);
+  const [editWishlistOpen, setEditWishlistOpen] = useState(false);
+  const [editWishlistItem, setEditWishlistItem] = useState(null);
+  const [editSearchOpen, setEditSearchOpen] = useState(false);
+  const [editSearchText, setEditSearchText] = useState('');
+  const [editFilter, setEditFilter] = useState('');
   const wishlistItemId = useWishlistItemMatch(search);
 
   const fetchUserNotes = useCallback(async ({ isCancelled } = {}) => {
@@ -401,6 +406,39 @@ const SearchDetail = ({
   const handleSaveWishlist = async (values) => {
     await wishlistAPI.create(values);
     toast.success(localized('Saved to Wishlist.'));
+  };
+
+  const handleEdit = async () => {
+    if (wishlistItemId) {
+      try {
+        const item = await wishlistAPI.get(wishlistItemId);
+        setEditWishlistItem(item);
+        setEditWishlistOpen(true);
+      } catch (error_) {
+        toast.error(localizedError(error_, 'Could not load the Wishlist item.'));
+      }
+      return;
+    }
+
+    setEditSearchText(search.searchText || '');
+    setEditFilter(resultFilters || '');
+    setEditSearchOpen(true);
+  };
+
+  const handleUpdateWishlist = async (values) => {
+    await wishlistAPI.update(wishlistItemId, values);
+    toast.success(localized('Wishlist item updated.'));
+  };
+
+  const handleUpdateSearch = () => {
+    const nextText = editSearchText.trim();
+    if (!nextText) {
+      toast.error(localized('Search text is required'));
+      return;
+    }
+    setResultFilters(editFilter);
+    setEditSearchOpen(false);
+    create({ navigate: true, search: nextText });
   };
 
   // Sync hasSavedDefault across tabs/searches when localStorage changes
@@ -877,6 +915,7 @@ const SearchDetail = ({
         loading={loading}
         onCreate={create}
         onDeleteWishlist={() => setConfirmDeleteWishlist(true)}
+        onEdit={handleEdit}
         onOpenGraph={openSearchGraph}
         onRemove={remove}
         onStop={onStop}
@@ -1499,6 +1538,48 @@ const SearchDetail = ({
           onSave={handleSaveWishlist}
         />
       )}
+      {editWishlistOpen && editWishlistItem && (
+        <WishlistModal
+          item={editWishlistItem}
+          onClose={() => setEditWishlistOpen(false)}
+          onSave={handleUpdateWishlist}
+        />
+      )}
+      <Modal
+        open={editSearchOpen}
+        onClose={() => setEditSearchOpen(false)}
+        size="small"
+      >
+        <Modal.Header>
+          <Icon name="pencil" />
+          {localized('Edit Search')}
+        </Modal.Header>
+        <Modal.Content>
+          <Form>
+            <Form.Input
+              label={interfaceText('Search Text')}
+              onChange={(event) => setEditSearchText(event.target.value)}
+              placeholder={interfaceText('Enter search terms...')}
+              required
+              value={editSearchText}
+             {...interfaceTextProps('Search Text')}/>
+            <Form.Input
+              label={interfaceText('Filter (optional)')}
+              onChange={(event) => setEditFilter(event.target.value)}
+              placeholder={interfaceText('e.g., flac OR mp3')}
+              value={editFilter}
+             {...interfaceTextProps('e.g., flac OR mp3')}/>
+          </Form>
+        </Modal.Content>
+        <Modal.Actions>
+          <Button onClick={() => setEditSearchOpen(false)}>
+            {localized('Cancel')}
+          </Button>
+          <Button primary onClick={handleUpdateSearch}>
+            {localized('Save')}
+          </Button>
+        </Modal.Actions>
+      </Modal>
     </>
   );
 };

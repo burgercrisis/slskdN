@@ -85,6 +85,7 @@ const SearchDetailHeader = ({
   loading,
   onCreate,
   onDeleteWishlist,
+  onEdit,
   onOpenGraph,
   onRemove,
   onStop,
@@ -140,6 +141,21 @@ const SearchDetailHeader = ({
     />
   );
 
+  const editSource = 'Edit {search}';
+  const editButton = (
+    <Button
+      aria-label={t(editSource, { search: searchText })}
+      dir={directionFor(editSource)}
+      disabled={working}
+      icon={isSmallScreen && !isTinyScreen}
+      lang={languageFor(editSource)}
+      onClick={onEdit}
+    >
+      <Icon name="pencil" />
+      {(!isSmallScreen || isTinyScreen) && <LocalizedText source="Edit" />}
+    </Button>
+  );
+
   const wishlistDeleteSource = 'Delete wishlist item {search}';
   const wishlistDeleteButton = wishlistItemId ? (
     <Button
@@ -185,6 +201,11 @@ const SearchDetailHeader = ({
               }
             />
             <Popup
+              content={<LocalizedText source="Edit the search phrase and filter for this search." />}
+              position="top center"
+              trigger={<span>{editButton}</span>}
+            />
+            <Popup
               content={<LocalizedText source="Open a Discovery Graph for this search phrase so the query history becomes a browsable neighborhood." />}
               position="top center"
               trigger={<span>{discoveryGraphButton}</span>}
@@ -223,6 +244,11 @@ const SearchDetailHeader = ({
                 />
               </span>
             }
+          />
+          <Popup
+            content={<LocalizedText source="Edit the search phrase and filter for this search." />}
+            position="top center"
+            trigger={<span>{editButton}</span>}
           />
           <Popup
             content={<LocalizedText source="Open a Discovery Graph for this search phrase so the query history becomes a browsable neighborhood." />}
