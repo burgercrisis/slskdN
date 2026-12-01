@@ -130,7 +130,9 @@ namespace slskd.Search.API
                         SearchQuery.FromText(request.SearchText),
                         SearchScope.Network,
                         request.ToSearchOptions(),
-                        request.Providers);
+                        request.Providers,
+                        request.WishlistItemId.HasValue ? "wishlist" : "user",
+                        request.WishlistItemId);
                     return Ok(search);
                 }
                 catch (ArgumentException ex)

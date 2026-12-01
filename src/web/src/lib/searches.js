@@ -148,6 +148,7 @@ export const create = ({
   id,
   searchText,
   providers = null,
+  wishlistItemId = null,
 }) => {
   const body = { id, searchText };
 
@@ -158,6 +159,11 @@ export const create = ({
   // Include providers if specified (for Scene ↔ Pod Bridging)
   if (providers && Array.isArray(providers)) {
     body.providers = providers;
+  }
+
+  // Preserve the originating wishlist item so re-runs stay linked to it.
+  if (wishlistItemId) {
+    body.wishlistItemId = wishlistItemId;
   }
 
   return api.post('/searches', body);

@@ -46,6 +46,7 @@ vi.mock('../../../lib/users', () => ({
 vi.mock('../../../lib/wishlist', () => ({
   create: vi.fn(),
   get: vi.fn(),
+  getAll: vi.fn(async () => []),
   getIgnoredResults: vi.fn(async () => []),
   ignoreResult: vi.fn(),
   remove: vi.fn(),

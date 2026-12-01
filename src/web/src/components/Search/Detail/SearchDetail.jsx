@@ -39,6 +39,7 @@ import { getAllNotes } from '../../../lib/userNotes';
 import { getGroups } from '../../../lib/users';
 import { getDirectoryName, sleep } from '../../../lib/util';
 import * as wishlistAPI from '../../../lib/wishlist';
+import { useWishlistItemMatch } from '../../../lib/useWishlistItemMatch';
 import ErrorSegment from '../../Shared/ErrorSegment';
 import DownloadDestinationSelector from '../../Shared/DownloadDestinationSelector';
 import LoaderSegment from '../../Shared/LoaderSegment';
@@ -230,6 +231,7 @@ const SearchDetail = ({
   const [graphRequest, setGraphRequest] = useState(null);
   const [confirmDeleteWishlist, setConfirmDeleteWishlist] = useState(false);
   const [deletingWishlist, setDeletingWishlist] = useState(false);
+  const wishlistItemId = useWishlistItemMatch(search);
 
   const fetchUserNotes = useCallback(async ({ isCancelled } = {}) => {
     try {
@@ -283,13 +285,13 @@ const SearchDetail = ({
     let cancelled = false;
 
     const loadIgnoredResults = async () => {
-      if (!search.wishlistItemId) {
+      if (!wishlistItemId) {
         setIgnoredResults([]);
         return;
       }
 
       try {
-        const rules = await wishlistAPI.getIgnoredResults(search.wishlistItemId);
+        const rules = await wishlistAPI.getIgnoredResults(wishlistItemId);
         if (!cancelled) setIgnoredResults(rules);
       } catch (error_) {
         if (!cancelled) {
@@ -303,7 +305,7 @@ const SearchDetail = ({
     return () => {
       cancelled = true;
     };
-  }, [search.wishlistItemId, localized]);
+  }, [wishlistItemId, localized]);
 
   const isIgnoredWishlistFile = useCallback(
     (username, filename) => {
@@ -321,7 +323,7 @@ const SearchDetail = ({
     const request = ignoreRequest;
     setIgnoreRequest(null);
     try {
-      const rule = await wishlistAPI.ignoreResult(search.wishlistItemId, request);
+      const rule = await wishlistAPI.ignoreResult(wishlistItemId, request);
       setIgnoredResults((current) => [
         rule,
         ...current.filter((candidate) => candidate.id !== rule.id),
@@ -353,7 +355,7 @@ const SearchDetail = ({
   };
 
   const handleDeleteWishlist = async () => {
-    const id = search.wishlistItemId;
+    const id = wishlistItemId;
     if (!id) {
       setConfirmDeleteWishlist(false);
       return;
@@ -516,7 +518,7 @@ const SearchDetail = ({
       .filter((r) => !hiddenResults.includes(r.username))
       .filter((r) => !(hideBlockedUsers && includesUsername(blockedUsers, r.username)))
       .map((response) => {
-        if (!search.wishlistItemId || ignoredResults.length === 0) return response;
+        if (!wishlistItemId || ignoredResults.length === 0) return response;
         const files = asArray(response.files).filter(
           (file) => !isIgnoredWishlistFile(response.username, file.filename),
         );
@@ -573,7 +575,7 @@ const SearchDetail = ({
     userStats,
     qualitySignalVersion,
     isIgnoredWishlistFile,
-    search.wishlistItemId,
+    wishlistItemId,
   ]);
 
   const deduplicatedResults = useMemo(
@@ -676,7 +678,7 @@ const SearchDetail = ({
 
   const create = async ({ navigate, search: searchForCreate }) => {
     reset();
-    onCreate({ navigate, search: searchForCreate });
+    onCreate({ navigate, search: searchForCreate, wishlistItemId });
   };
 
   const openDiscoveryGraph = async (request) => {
@@ -874,7 +876,7 @@ const SearchDetail = ({
         removing={removing}
         search={search}
         stopping={stopping}
-        wishlistItemId={search.wishlistItemId}
+        wishlistItemId={wishlistItemId}
       />
       <Switch
         loading={loading && <LoaderSegment />}
@@ -1005,8 +1007,8 @@ const SearchDetail = ({
               className="search-wishlist-ignore-guidance"
               role="note"
             >
-              <Icon name={search.wishlistItemId ? 'ban' : 'info circle'} />
-              {search.wishlistItemId
+              <Icon name={wishlistItemId ? 'ban' : 'info circle'} />
+              {wishlistItemId
                 ? localized('Wishlist search: use “Ignore for Wishlist” below a result folder to hide that peer and folder from future runs of this wishlist item.')
                 : localized('Folder ignores are available only for wishlist searches because each rule belongs to one wishlist item. Open a result from Wishlist history to use them.')}
             </div>
@@ -1318,7 +1320,7 @@ const SearchDetail = ({
               key={r.username}
               onBlock={() => handleBlockUser(r.username)}
               onHide={() => setHiddenResults([...hiddenResults, r.username])}
-              onIgnoreDirectory={search.wishlistItemId
+              onIgnoreDirectory={wishlistItemId
                 ? (directory) => setIgnoreRequest({ directory, username: r.username })
                 : undefined}
               onNoteUpdate={fetchUserNotes}

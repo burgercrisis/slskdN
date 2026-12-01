@@ -47,6 +47,11 @@ namespace slskd.Search.API
         public Guid? Id { get; set; }
 
         /// <summary>
+        ///     Gets or sets the originating wishlist item, when the search was started from the Wishlist.
+        /// </summary>
+        public Guid? WishlistItemId { get; set; }
+
+        /// <summary>
         ///     Gets or sets the requested acquisition profile used by the Web UI to declare search intent.
         /// </summary>
         public string? AcquisitionProfile { get; set; }

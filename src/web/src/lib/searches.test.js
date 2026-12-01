@@ -422,3 +422,30 @@ describe('parseFiltersFromString', () => {
     });
   });
 });
+
+describe('create', () => {
+  it('forwards the originating wishlist item when provided', async () => {
+    api.post.mockResolvedValue({ data: { id: 'search-1' } });
+
+    await search.create({
+      id: 'search-1',
+      searchText: 'Tycho — Awake',
+      wishlistItemId: 'wishlist-1',
+    });
+
+    expect(api.post).toHaveBeenCalledWith('/searches', {
+      id: 'search-1',
+      searchText: 'Tycho — Awake',
+      wishlistItemId: 'wishlist-1',
+    });
+  });
+
+  it('omits wishlistItemId when not provided', async () => {
+    api.post.mockResolvedValue({ data: { id: 'search-2' } });
+
+    await search.create({ id: 'search-2', searchText: 'Aphex Twin' });
+
+    const [, body] = api.post.mock.calls[0];
+    expect(body).not.toHaveProperty('wishlistItemId');
+  });
+});

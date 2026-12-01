@@ -529,7 +529,7 @@ const Searches = ({ server } = {}) => {
 
   // create a new search, and optionally navigate to it to display the details
   // we do this if the user clicks the search icon, or repeats an existing search
-  const create = async ({ navigate = false, search } = {}) => {
+  const create = async ({ navigate = false, search, wishlistItemId } = {}) => {
     const ref = inputRef?.current;
     const searchText = search || ref?.value;
     const id = uuidv4();
@@ -547,6 +547,7 @@ const Searches = ({ server } = {}) => {
         id,
         providers: searchProviders,
         searchText,
+        wishlistItemId,
       });
 
       if (ref) {
