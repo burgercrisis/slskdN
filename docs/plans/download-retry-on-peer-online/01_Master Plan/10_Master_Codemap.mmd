@@ -1,0 +1,39 @@
+```mermaid
+flowchart TD
+    subgraph UI["Downloads page (React)"]
+        TH["TransfersHeader.jsx<br/>chip: Retry on Login"]
+        TM["TransferManager.jsx<br/>state + handler + toast"]
+        LIB["lib/downloadRetryOnPeerOnline.js"]
+        TH -->|onRetryOnPeerOnlineChange| TM
+        TM --> LIB
+    end
+
+    subgraph API["ASP.NET Core"]
+        C["TransfersController<br/>GET/PUT downloads/retry-on-peer-online"]
+    end
+
+    subgraph SVC["Retry pipeline"]
+        ARS["DownloadAutoRetryService<br/>Enable/Disable/GetStatus<br/>UserStatusChanged handler"]
+        DS["DownloadService<br/>StreamAutoRetryCandidatesAsync(username)<br/>EnqueueAsync"]
+        ELIG["Eligibility: audio-only, exclusions,<br/>attempt budget, peer cooldown, debounce"]
+        ARS --> ELIG
+        ELIG --> DS
+    end
+
+    subgraph STATE["Persistence"]
+        JSON["download-retry-on-peer-online-state.json<br/>{enabled,userConfigured}"]
+        OPT["Options.Global.Download.AutoRetry<br/>RetryOnPeerOnline (default)"]
+    end
+
+    subgraph SL["Soulseek"]
+        SC["ISoulseekClient<br/>UserStatusChanged(UserPresence)"]
+    end
+
+    LIB -->|HTTP| C
+    C --> ARS
+    SC -->|Online event| ARS
+    ARS --> DS
+    DS -->|enqueue| SC
+    ARS --> JSON
+    OPT --> ARS
+```
