@@ -27,23 +27,8 @@ const LockablePanel = ({ children, className = '', id }) => {
 
   const labelSource = pinned ? 'Unlock panel' : 'Lock panel';
   const tooltipSource = pinned
-    ? 'Unpin this panel so it scrolls with the page.'
-    : 'Pin this panel to the top so it stays visible while scrolling.';
-
-  // Capture the panel's current offset from the top of the scroll container
-  // before pinning, so it does not jump when it becomes sticky.
-  const handleToggle = () => {
-    if (!pinned && ref.current) {
-      const container = ref.current.closest('.app-content');
-      if (container) {
-        const top =
-          ref.current.getBoundingClientRect().top -
-          container.getBoundingClientRect().top;
-        ref.current.style.setProperty('--pin-natural-top', `${Math.round(top)}px`);
-      }
-    }
-    toggle();
-  };
+    ? 'Unpin this panel so it returns to its place in the page.'
+    : 'Pin this panel to the top bar; the rest of the page flows below it.';
 
   return (
     <div
@@ -61,7 +46,7 @@ const LockablePanel = ({ children, className = '', id }) => {
             className="lockable-panel__pin"
             dir={directionFor(labelSource)}
             lang={languageFor(labelSource)}
-            onClick={handleToggle}
+            onClick={toggle}
             title={t(labelSource)}
             type="button"
           >

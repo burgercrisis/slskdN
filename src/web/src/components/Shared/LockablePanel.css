@@ -6,15 +6,36 @@
   position: relative;
 }
 
-/* Pinned panels stick below the fixed nav and stack using the provider-set
-   --pin-offset (sum of the heights of pinned panels above this one). */
+/* Pinned panels dock to the top bar and stay there as the page scrolls
+   beneath them. They snap to the nav height immediately on lock. */
 .lockable-panel.is-pinned {
-  position: sticky;
-  top: calc(var(--pin-top, var(--slskdn-nav-height, 58px)) + var(--pin-offset, 0px));
+  position: fixed;
+  left: 0;
+  width: 100%;
+  top: calc(var(--slskdn-nav-height, 58px) + var(--pin-offset, 0px));
   z-index: 60;
-  background: var(--slskd-secondary-background, var(--smui-modal-background, #1b1c1d));
-  border-bottom: 1px solid var(--slskd-tertiary-border-color, rgba(255, 255, 255, 0.12));
+  background: var(--slskdn-nav-background, var(--smui-menu-inverted-background, #1b1c1d));
+  border-bottom: 1px solid var(--slskdn-nav-border, var(--slskd-tertiary-border-color, rgba(255, 255, 255, 0.12)));
+  color: var(--slskd-color, inherit);
+  border-radius: 0;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+/* Compact the pinned Search panels so they read as an extension of the top bar
+   rather than a full-height panel below it. */
+.lockable-panel.is-pinned .search-detail-header-segment {
+  height: auto !important;
+  margin-top: 0 !important;
+  padding: 6px 12px !important;
+}
+
+.lockable-panel.is-pinned .search-detail-header-segment > .header {
+  margin-top: 0 !important;
+}
+
+.lockable-panel.is-pinned .search-options {
+  margin-top: 0 !important;
+  padding: 6px 12px !important;
 }
 
 .lockable-panel__pin {

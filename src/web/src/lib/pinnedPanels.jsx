@@ -66,19 +66,9 @@ export const PinnedPanelsProvider = ({ children }) => {
     });
 
     let offset = 0;
-    const firstEl = ids.length
-      ? panelsRef.current.get(ids[0])?.el
-      : null;
-    const baseTop = firstEl?.style.getPropertyValue('--pin-natural-top') || '';
-
     for (const id of ids) {
       const entry = panelsRef.current.get(id);
       if (!entry?.el) continue;
-      if (baseTop) {
-        entry.el.style.setProperty('--pin-top', baseTop);
-      } else {
-        entry.el.style.removeProperty('--pin-top');
-      }
       entry.el.style.setProperty('--pin-offset', `${offset}px`);
       offset += entry.height || 0;
     }
