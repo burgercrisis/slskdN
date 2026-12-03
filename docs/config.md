@@ -415,6 +415,7 @@ transfers:
       alternate_sources_enabled: true
       max_alternate_source_searches_per_cycle: 1
       alternate_source_size_tolerance_percent: 5
+      retry_on_peer_online: false
 ```
 
 The older `global` key is still accepted so existing deployments can upgrade without an immediate edit. New configuration should use `transfers`.
@@ -439,6 +440,13 @@ searches per scan before falling back to the original
 peer. Mesh/swarm retry policies can be more aggressive because those paths use
 slskdN-controlled transport budgets; direct Soulseek retry should stay
 respectful of remote client queue, file, and megabyte limits.
+
+`retry_on_peer_online` (default `false`) is an event-driven complement to the
+periodic scan: when a peer you have failed downloads from comes back online, its
+retryable failed downloads are re-enqueued. It reuses the same eligibility,
+attempt budget, and peer cooldown as the periodic scan. The Downloads page
+exposes a "Retry on Login" chip that overrides this default at runtime; the
+override is persisted to disk and survives restarts.
 
 #### Auto-replace stuck downloads
 

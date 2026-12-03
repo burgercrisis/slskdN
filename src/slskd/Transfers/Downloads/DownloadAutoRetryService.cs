@@ -6,13 +6,17 @@ namespace slskd.Transfers.Downloads
     using System;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
+    using System.IO;
     using System.Linq;
+    using System.Text.Json;
     using System.Threading;
     using System.Threading.Tasks;
     using Microsoft.Extensions.Hosting;
     using Microsoft.Extensions.Options;
     using Serilog;
     using Soulseek;
+    using slskd.Common.CodeQuality;
+    using slskd.Common.IO;
     using slskd.HashDb;
     using slskd.Transfers.AutoReplace;
     using slskd.Transfers.Ranking;
@@ -32,7 +36,8 @@ namespace slskd.Transfers.Downloads
         private readonly ILogger log = Log.ForContext<DownloadAutoRetryService>();
 
         // Tracks transfer IDs already scheduled for retry so we don't double-queue the same failure.
-        private readonly HashSet<Guid> retriedIds = [];
+        // Concurrent because the periodic scan and the peer-online trigger can run at the same time.
+        private readonly ConcurrentDictionary<Guid, byte> retriedIds = new();
 
         // Tracks how many times each (username, filename) has been auto-retried this process lifetime.
         private readonly ConcurrentDictionary<string, int> retryCounts = new();
@@ -40,10 +45,30 @@ namespace slskd.Transfers.Downloads
         // Keeps retries from repeatedly contacting the same Soulseek peer after failures.
         private readonly ConcurrentDictionary<string, DateTime> peerRetryCooldowns = new(StringComparer.OrdinalIgnoreCase);
 
+        // Peer-online (event-driven) retry state, persisted to JSON like auto-replace.
+        private static readonly string StateFileName = "download-retry-on-peer-online-state.json";
+        private static readonly TimeSpan PeerOnlineDebounce = TimeSpan.FromSeconds(30);
+
+        // Small delay between per-file network searches within a peer-online pass so a
+        // burst of peers coming online at once cannot hammer the network. Mirrors the
+        // wishlist background service, which waits 5s between searches.
+        private static readonly TimeSpan PeerOnlineSearchSpacing = TimeSpan.FromSeconds(5);
+        private readonly object stateGate = new();
+        private readonly OptionsAtStartup optionsAtStartup;
+
+        // Tracks the last time each peer was observed coming online, for debouncing.
+        // Entries older than the debounce window are pruned so this map cannot grow
+        // without bound as new peers appear over a long-running process.
+        private readonly ConcurrentDictionary<string, DateTime> lastPeerOnlineAt = new(StringComparer.OrdinalIgnoreCase);
+
+        // The single in-flight peer-online retry pass, if any.
+        private CancellationTokenSource? activePeerRetryCts;
+
         public DownloadAutoRetryService(
             IDownloadService downloadService,
             ISoulseekClient client,
             IOptionsMonitor<slskd.Options> options,
+            OptionsAtStartup optionsAtStartup,
             IHashDbService? hashDb = null,
             IAutoReplaceService? autoReplace = null,
             ISourceRankingService? sourceRanking = null)
@@ -51,9 +76,138 @@ namespace slskd.Transfers.Downloads
             this.downloadService = downloadService;
             this.client = client;
             this.options = options;
+            this.optionsAtStartup = optionsAtStartup;
             this.hashDb = hashDb;
             this.autoReplace = autoReplace;
             this.sourceRanking = sourceRanking;
+
+            StateFilePath = Path.Combine(Program.AppDirectory, StateFileName);
+            LoadState();
+        }
+
+        /// <summary>
+        ///     Gets a value indicating whether the peer-online retry trigger is currently enabled.
+        /// </summary>
+        public bool IsRetryOnPeerOnlineEnabled { get; private set; }
+
+        /// <summary>
+        ///     Gets a value indicating whether the user has explicitly configured the peer-online retry toggle.
+        /// </summary>
+        public bool UserConfigured { get; private set; }
+
+        /// <summary>
+        ///     Gets the last time a peer was observed coming online while the trigger was enabled.
+        /// </summary>
+        public DateTime? LastPeerOnlineAt { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of downloads re-queued by the most recent peer-online retry pass.
+        /// </summary>
+        public int LastRunRequeuedCount { get; private set; }
+
+        private string StateFilePath { get; }
+
+        /// <summary>
+        ///     Enables the peer-online retry trigger and persists the state.
+        /// </summary>
+        public void Enable()
+        {
+            lock (stateGate)
+            {
+                IsRetryOnPeerOnlineEnabled = true;
+            }
+
+            SaveState();
+            log.Information("[PEER-RETRY] Retry-on-peer-online enabled");
+        }
+
+        /// <summary>
+        ///     Disables the peer-online retry trigger, cancels any active pass, and persists the state.
+        /// </summary>
+        public void Disable()
+        {
+            CancellationTokenSource? active;
+            lock (stateGate)
+            {
+                IsRetryOnPeerOnlineEnabled = false;
+                active = activePeerRetryCts;
+            }
+
+            active?.Cancel();
+            SaveState();
+            log.Information("[PEER-RETRY] Retry-on-peer-online disabled");
+        }
+
+        /// <summary>
+        ///     Gets the current status of the peer-online retry trigger.
+        /// </summary>
+        /// <returns>The current status.</returns>
+        public RetryOnPeerOnlineStatus GetStatus()
+        {
+            return new RetryOnPeerOnlineStatus
+            {
+                Enabled = IsRetryOnPeerOnlineEnabled,
+                UserConfigured = UserConfigured,
+                ConfiguredDefault = optionsAtStartup?.Global?.Download?.AutoRetry?.RetryOnPeerOnline ?? false,
+                LastPeerOnlineAt = LastPeerOnlineAt,
+                LastRunRequeuedCount = LastRunRequeuedCount,
+            };
+        }
+
+        private void LoadState()
+        {
+            try
+            {
+                var configuredDefault = optionsAtStartup?.Global?.Download?.AutoRetry?.RetryOnPeerOnline ?? false;
+
+                if (System.IO.File.Exists(StateFilePath))
+                {
+                    var json = System.IO.File.ReadAllText(StateFilePath);
+                    var state = JsonSerializer.Deserialize<RetryOnPeerOnlineState>(json);
+                    UserConfigured = state?.UserConfigured == true;
+                    IsRetryOnPeerOnlineEnabled = UserConfigured ? state!.Enabled : configuredDefault;
+                    log.Debug(
+                        "[PEER-RETRY] Loaded state: enabled={Enabled}, userConfigured={UserConfigured}",
+                        IsRetryOnPeerOnlineEnabled,
+                        UserConfigured);
+                }
+                else
+                {
+                    IsRetryOnPeerOnlineEnabled = configuredDefault;
+                    log.Information(
+                        "[PEER-RETRY] State file not found, defaulting to configured value: {Enabled}",
+                        IsRetryOnPeerOnlineEnabled);
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Warning(ex, "[PEER-RETRY] Failed to load state, defaulting to configured value");
+                UserConfigured = false;
+                IsRetryOnPeerOnlineEnabled = optionsAtStartup?.Global?.Download?.AutoRetry?.RetryOnPeerOnline ?? false;
+            }
+        }
+
+        private void SaveState()
+        {
+            try
+            {
+                var state = new RetryOnPeerOnlineState { Enabled = IsRetryOnPeerOnlineEnabled, UserConfigured = true };
+                var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
+                AtomicFileWriter.WriteAllText(StateFilePath, json);
+                UserConfigured = true;
+                log.Debug("[PEER-RETRY] Saved state: enabled={Enabled}", IsRetryOnPeerOnlineEnabled);
+            }
+            catch (Exception ex)
+            {
+                log.Warning(ex, "[PEER-RETRY] Failed to save state");
+            }
+        }
+
+        private sealed class RetryOnPeerOnlineState
+        {
+            public bool Enabled { get; set; }
+
+            public bool UserConfigured { get; set; }
         }
 
         /// <inheritdoc/>
@@ -61,6 +215,8 @@ namespace slskd.Transfers.Downloads
         {
             await Task.Yield();
             log.Information("[AUTO-RETRY] Download auto-retry service started");
+
+            client.UserStatusChanged += Client_UserStatusChanged;
 
             try
             {
@@ -91,8 +247,227 @@ namespace slskd.Transfers.Downloads
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
             }
+            finally
+            {
+                client.UserStatusChanged -= Client_UserStatusChanged;
+            }
 
             log.Information("[AUTO-RETRY] Download auto-retry service stopped");
+        }
+
+        /// <summary>
+        ///     Handles a peer presence change, scheduling a retry pass when a peer comes back online.
+        /// </summary>
+        private void Client_UserStatusChanged(object? sender, UserStatus args)
+        {
+            if (args.Presence != UserPresence.Online)
+            {
+                return;
+            }
+
+            if (!IsRetryOnPeerOnlineEnabled)
+            {
+                return;
+            }
+
+            if (!IsClientReady())
+            {
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+
+            // Opportunistically drop stale debounce entries so the map stays bounded
+            // even as many distinct peers come and go over the process lifetime.
+            PrunePeerOnlineState(now);
+
+            // Debounce per-username flapping so a peer reconnecting repeatedly does not spam passes.
+            if (lastPeerOnlineAt.TryGetValue(args.Username, out var last) && now - last < PeerOnlineDebounce)
+            {
+                return;
+            }
+
+            lastPeerOnlineAt[args.Username] = now;
+            LastPeerOnlineAt = now;
+
+            _ = TaskObservation.Observe(
+                RetryDownloadsForPeerAsync(args.Username, Program.MasterCancellationTokenSource.Token),
+                ex => log.Warning(ex, "[PEER-RETRY] Failed retry pass for {Username}", args.Username));
+        }
+
+        /// <summary>
+        ///     Re-queues a single peer's eligible failed downloads after that peer comes back online.
+        /// </summary>
+        private async Task RetryDownloadsForPeerAsync(string username, CancellationToken ct)
+        {
+            var opts = options.CurrentValue?.Global?.Download?.AutoRetry;
+            if (opts == null)
+            {
+                return;
+            }
+
+            CancellationTokenSource cts;
+            lock (stateGate)
+            {
+                // Only one peer-online pass may run at a time; skip if one is already active.
+                if (activePeerRetryCts != null)
+                {
+                    return;
+                }
+
+                cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                activePeerRetryCts = cts;
+            }
+
+            try
+            {
+                var now = DateTime.UtcNow;
+                var plan = await CreateRetryPlanAsync(
+                    downloadService.StreamAutoRetryCandidatesAsync(now, username, cts.Token),
+                    retriedIds,
+                    retryCounts,
+                    peerRetryCooldowns,
+                    opts,
+                    now,
+                    cts.Token).ConfigureAwait(false);
+
+                if (plan.Count == 0)
+                {
+                    LastRunRequeuedCount = 0;
+                    return;
+                }
+
+                log.Information(
+                    "[PEER-RETRY] Re-queueing up to {Count} failed download(s) for {Username}; limits: global={GlobalLimit}, perPeer={PerPeerLimit}, peerCooldown={PeerCooldownSeconds}s",
+                    plan.Count,
+                    username,
+                    opts.MaxFilesPerCycle,
+                    opts.MaxFilesPerPeerPerCycle,
+                    opts.PeerCooldownSeconds);
+
+                var alternateSearchBudgetRemaining = Math.Max(0, opts.MaxAlternateSourceSearchesPerCycle);
+                var retryTargets = new List<RetryTarget>();
+                var performedNetworkSearch = false;
+
+                foreach (var transfer in plan)
+                {
+                    // Space out per-file network searches so a burst of peers coming
+                    // online at once cannot hammer the network (wishlist parity).
+                    if (performedNetworkSearch && alternateSearchBudgetRemaining > 0)
+                    {
+                        await Task.Delay(PeerOnlineSearchSpacing, cts.Token).ConfigureAwait(false);
+                    }
+
+                    var target = await ResolveRetryTargetAsync(
+                        transfer,
+                        opts,
+                        now,
+                        alternateSearchBudgetRemaining > 0,
+                        cts.Token).ConfigureAwait(false);
+
+                    if (target.UsedNetworkSearch)
+                    {
+                        alternateSearchBudgetRemaining--;
+                        performedNetworkSearch = true;
+                    }
+
+                    retryTargets.Add(target);
+                }
+
+                var requeued = 0;
+
+                foreach (var group in retryTargets.GroupBy(t => t.Username, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (cts.Token.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
+                    var targetUsername = group.Key;
+
+                    var eligible = group
+                        .Where(target => IsWithinAttemptBudget(retryCounts.GetOrAdd(RetryKey(target), 0), opts))
+                        .ToList();
+
+                    if (eligible.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    // Mark as retried before enqueueing to prevent double-queuing.
+                    foreach (var target in eligible)
+                    {
+                        retriedIds[target.Source.Id] = 0;
+                    }
+
+                    peerRetryCooldowns[targetUsername] = DateTime.UtcNow.AddSeconds(opts.PeerCooldownSeconds);
+
+                    try
+                    {
+                        var files = eligible
+                            .Select(target => new DownloadEnqueueRequest
+                            {
+                                Filename = target.Filename,
+                                Size = target.Size,
+                                RequestId = target.Source.RequestId,
+                            })
+                            .ToList();
+                        await downloadService.EnqueueAsync(targetUsername, files, cts.Token).ConfigureAwait(false);
+
+                        foreach (var target in eligible)
+                        {
+                            var attempt = retryCounts.AddOrUpdate(RetryKey(target), 1, (_, c) => c + 1);
+                            requeued++;
+                            log.Information(
+                                "[PEER-RETRY] Re-queued {Filename} from {Username} via {SourceKind} (auto-retry #{Attempt}/{Max}, original={OriginalUsername}/{OriginalFilename}, state was {State})",
+                                target.Filename,
+                                targetUsername,
+                                target.SourceKind,
+                                attempt,
+                                opts.MaxAttempts == 0 ? "unlimited" : opts.MaxAttempts.ToString(),
+                                target.Source.Username,
+                                target.Source.Filename,
+                                target.Source.State);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        log.Warning(ex, "[PEER-RETRY] Failed to re-enqueue from {Username}: {Message}", targetUsername, ex.Message);
+
+                        // Remove from retried set so a later pass can try again.
+                        foreach (var target in eligible)
+                        {
+                            retriedIds.TryRemove(target.Source.Id, out _);
+                        }
+                    }
+                }
+
+                LastRunRequeuedCount = requeued;
+
+                if (requeued > 0)
+                {
+                    log.Information(
+                        "[PEER-RETRY] Peer {Username} came online; re-queued {Count} failed download(s)",
+                        username,
+                        requeued);
+                }
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                // The pass was cancelled (for example, the trigger was disabled); nothing to do.
+            }
+            finally
+            {
+                lock (stateGate)
+                {
+                    if (ReferenceEquals(activePeerRetryCts, cts))
+                    {
+                        activePeerRetryCts = null;
+                    }
+                }
+
+                cts.Dispose();
+            }
         }
 
         private async Task RetryFailedDownloadsAsync(slskd.Options.GlobalOptions.GlobalDownloadOptions.AutoRetryOptions opts, CancellationToken ct)
@@ -167,7 +542,7 @@ namespace slskd.Transfers.Downloads
                 // Mark as retried before enqueueing to prevent double-queuing if the service loops fast.
                 foreach (var target in eligible)
                 {
-                    retriedIds.Add(target.Source.Id);
+                    retriedIds[target.Source.Id] = 0;
                 }
 
                 peerRetryCooldowns[username] = DateTime.UtcNow.AddSeconds(opts.PeerCooldownSeconds);
@@ -206,7 +581,7 @@ namespace slskd.Transfers.Downloads
                     // Remove from retried set so we'll attempt again next cycle.
                     foreach (var target in eligible)
                     {
-                        retriedIds.Remove(target.Source.Id);
+                        retriedIds.TryRemove(target.Source.Id, out _);
                     }
                 }
             }
@@ -341,6 +716,26 @@ namespace slskd.Transfers.Downloads
         private bool IsPeerCoolingDown(string username, DateTime now)
             => peerRetryCooldowns.TryGetValue(username, out var retryAfter) && retryAfter > now;
 
+        // Mirrors the wishlist readiness gate: only run when the client is both
+        // connected and logged in, so a peer-online pass never fires mid-login.
+        private bool IsClientReady()
+            => client.State.HasFlag(SoulseekClientStates.Connected)
+                && client.State.HasFlag(SoulseekClientStates.LoggedIn);
+
+        // Removes debounce entries whose window has fully elapsed. The dictionary is
+        // only ever consulted for peers seen within PeerOnlineDebounce, so anything
+        // older is dead weight and safe to drop.
+        private void PrunePeerOnlineState(DateTime now)
+        {
+            foreach (var pair in lastPeerOnlineAt)
+            {
+                if (now - pair.Value >= PeerOnlineDebounce)
+                {
+                    lastPeerOnlineAt.TryRemove(pair.Key, out _);
+                }
+            }
+        }
+
         private static bool IsSamePeer(string left, string right)
             => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
@@ -365,7 +760,7 @@ namespace slskd.Transfers.Downloads
 
         internal static IReadOnlyList<slskd.Transfers.Transfer> CreateRetryPlan(
             IEnumerable<slskd.Transfers.Transfer> failed,
-            ISet<Guid> alreadyRetried,
+            ConcurrentDictionary<Guid, byte> alreadyRetried,
             ConcurrentDictionary<string, int> retryCounts,
             ConcurrentDictionary<string, DateTime> peerRetryCooldowns,
             slskd.Options.GlobalOptions.GlobalDownloadOptions.AutoRetryOptions opts,
@@ -396,7 +791,7 @@ namespace slskd.Transfers.Downloads
 
         internal static async Task<IReadOnlyList<slskd.Transfers.Transfer>> CreateRetryPlanAsync(
             IAsyncEnumerable<slskd.Transfers.Transfer> orderedFailed,
-            ISet<Guid> alreadyRetried,
+            ConcurrentDictionary<Guid, byte> alreadyRetried,
             ConcurrentDictionary<string, int> retryCounts,
             ConcurrentDictionary<string, DateTime> peerRetryCooldowns,
             slskd.Options.GlobalOptions.GlobalDownloadOptions.AutoRetryOptions opts,
@@ -432,13 +827,13 @@ namespace slskd.Transfers.Downloads
 
         private static bool IsEligibleForRetry(
             slskd.Transfers.Transfer transfer,
-            ISet<Guid> alreadyRetried,
+            ConcurrentDictionary<Guid, byte> alreadyRetried,
             ConcurrentDictionary<string, int> retryCounts,
             ConcurrentDictionary<string, DateTime> peerRetryCooldowns,
             slskd.Options.GlobalOptions.GlobalDownloadOptions.AutoRetryOptions opts,
             DateTime now)
             => IsAudioFile(transfer.Filename)
-                && !alreadyRetried.Contains(transfer.Id)
+                && !alreadyRetried.ContainsKey(transfer.Id)
                 && IsWithinAttemptBudget(retryCounts.GetOrAdd(RetryKey(transfer), 0), opts)
                 && (!peerRetryCooldowns.TryGetValue(transfer.Username, out var retryAfter) || retryAfter <= now);
 
@@ -526,5 +921,36 @@ namespace slskd.Transfers.Downloads
             public static RetryTarget Original(slskd.Transfers.Transfer source, bool usedNetworkSearch = false)
                 => new(source, source.Username, source.Filename, source.Size, "original", usedNetworkSearch);
         }
+    }
+
+    /// <summary>
+    ///     Status of the peer-online download retry trigger.
+    /// </summary>
+    public sealed class RetryOnPeerOnlineStatus
+    {
+        /// <summary>
+        ///     Gets or sets a value indicating whether the trigger is currently enabled.
+        /// </summary>
+        public bool Enabled { get; set; }
+
+        /// <summary>
+        ///     Gets or sets a value indicating whether the user has explicitly configured the toggle.
+        /// </summary>
+        public bool UserConfigured { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the configured default (from options at startup).
+        /// </summary>
+        public bool ConfiguredDefault { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the last time a peer was observed coming online while enabled.
+        /// </summary>
+        public DateTime? LastPeerOnlineAt { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the number of downloads re-queued by the most recent peer-online retry pass.
+        /// </summary>
+        public int LastRunRequeuedCount { get; set; }
     }
 }

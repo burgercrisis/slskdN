@@ -57,7 +57,8 @@ public static class TransfersServiceCollectionExtensions
     {
         services.AddSingleton<AutoReplaceBackgroundService>();
         services.AddHostedService(provider => provider.GetRequiredService<AutoReplaceBackgroundService>());
-        services.AddHostedService<DownloadAutoRetryService>();
+        services.AddSingleton<DownloadAutoRetryService>();
+        services.AddHostedService(provider => provider.GetRequiredService<DownloadAutoRetryService>());
 
         return services;
     }

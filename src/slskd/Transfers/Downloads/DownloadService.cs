@@ -168,6 +168,18 @@ namespace slskd.Transfers.Downloads
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        ///     Streams retryable failed downloads in stable oldest-first order, optionally scoped to a single peer.
+        /// </summary>
+        /// <param name="endedBefore">The exclusive completion-time cutoff.</param>
+        /// <param name="username">When provided, only candidates owned by this peer are returned (case-insensitive).</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation.</param>
+        /// <returns>An asynchronous sequence containing only the fields required by auto-retry.</returns>
+        IAsyncEnumerable<Transfer> StreamAutoRetryCandidatesAsync(
+            DateTime endedBefore,
+            string? username,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         ///     Counts downloads, optionally including soft-removed records.
         /// </summary>
         /// <param name="includeRemoved">Whether soft-removed records should be counted.</param>
@@ -1119,6 +1131,17 @@ namespace slskd.Transfers.Downloads
             DateTime endedBefore,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            await foreach (var transfer in StreamAutoRetryCandidatesAsync(endedBefore, null, cancellationToken))
+            {
+                yield return transfer;
+            }
+        }
+
+        public async IAsyncEnumerable<Transfer> StreamAutoRetryCandidatesAsync(
+            DateTime endedBefore,
+            string? username,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
             await using var context = ContextFactory.CreateDbContext();
 
             var query = context.Transfers
@@ -1155,6 +1178,13 @@ namespace slskd.Transfers.Downloads
 
             await foreach (var transfer in query.AsAsyncEnumerable().WithCancellation(cancellationToken))
             {
+                // Scope to a single peer when requested. Filter in memory to guarantee
+                // case-insensitive (OrdinalIgnoreCase) matching regardless of DB collation.
+                if (username != null && !string.Equals(transfer.Username, username, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (DownloadFilter.IsExcluded(
                     transfer.Filename,
                     OptionsMonitor.CurrentValue?.Filters.Download.Exclude ?? Array.Empty<string>()))

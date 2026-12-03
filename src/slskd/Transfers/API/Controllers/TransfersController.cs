@@ -61,6 +61,7 @@ namespace slskd.Transfers.API
         /// <param name="transferService"></param>
         /// <param name="autoReplaceService"></param>
         /// <param name="autoReplaceBackgroundService"></param>
+        /// <param name="downloadAutoRetryService"></param>
         /// <param name="acceleratedDownloads"></param>
         /// <param name="transfersHub"></param>
         public TransfersController(
@@ -69,6 +70,7 @@ namespace slskd.Transfers.API
             IStateSnapshot<State> stateSnapshot,
             IAutoReplaceService autoReplaceService,
             AutoReplaceBackgroundService autoReplaceBackgroundService,
+            DownloadAutoRetryService downloadAutoRetryService,
             IAcceleratedDownloadService acceleratedDownloads,
             IHubContext<TransfersHub> transfersHub)
         {
@@ -77,6 +79,7 @@ namespace slskd.Transfers.API
             StateSnapshot = stateSnapshot;
             AutoReplace = autoReplaceService;
             AutoReplaceBackgroundService = autoReplaceBackgroundService;
+            DownloadAutoRetry = downloadAutoRetryService;
             AcceleratedDownloads = acceleratedDownloads;
             TransfersHub = transfersHub;
         }
@@ -92,6 +95,7 @@ namespace slskd.Transfers.API
         private IStateSnapshot<State> StateSnapshot { get; }
         private IAutoReplaceService AutoReplace { get; }
         private AutoReplaceBackgroundService AutoReplaceBackgroundService { get; }
+        private DownloadAutoRetryService DownloadAutoRetry { get; }
         private IAcceleratedDownloadService AcceleratedDownloads { get; }
         private IHubContext<TransfersHub> TransfersHub { get; }
         private ILogger Log { get; set; } = Serilog.Log.ForContext<TransfersController>();
@@ -153,6 +157,44 @@ namespace slskd.Transfers.API
             }
 
             return Ok(AcceleratedDownloads.SetEnabled(request.Enabled));
+        }
+
+        /// <summary>
+        ///     Gets the current retry-on-peer-online status.
+        /// </summary>
+        /// <returns>The current retry-on-peer-online status.</returns>
+        [HttpGet("downloads/retry-on-peer-online")]
+        [Authorize(Policy = AuthPolicy.Any)]
+        [ProducesResponseType(typeof(RetryOnPeerOnlineStatus), 200)]
+        public IActionResult GetRetryOnPeerOnline()
+        {
+            return Ok(DownloadAutoRetry.GetStatus());
+        }
+
+        /// <summary>
+        ///     Enables retry-on-peer-online.
+        /// </summary>
+        /// <returns>The updated status.</returns>
+        [HttpPut("downloads/retry-on-peer-online/enable")]
+        [Authorize(Policy = AuthPolicy.Any, Roles = AuthRole.ReadWriteOrAdministrator)]
+        [ProducesResponseType(typeof(RetryOnPeerOnlineStatus), 200)]
+        public IActionResult EnableRetryOnPeerOnline()
+        {
+            DownloadAutoRetry.Enable();
+            return Ok(DownloadAutoRetry.GetStatus());
+        }
+
+        /// <summary>
+        ///     Disables retry-on-peer-online.
+        /// </summary>
+        /// <returns>The updated status.</returns>
+        [HttpPut("downloads/retry-on-peer-online/disable")]
+        [Authorize(Policy = AuthPolicy.Any, Roles = AuthRole.ReadWriteOrAdministrator)]
+        [ProducesResponseType(typeof(RetryOnPeerOnlineStatus), 200)]
+        public IActionResult DisableRetryOnPeerOnline()
+        {
+            DownloadAutoRetry.Disable();
+            return Ok(DownloadAutoRetry.GetStatus());
         }
 
         /// <summary>

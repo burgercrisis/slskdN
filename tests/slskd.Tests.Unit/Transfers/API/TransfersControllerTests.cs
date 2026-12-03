@@ -1199,12 +1199,19 @@ public class TransfersControllerTests
             Mock.Of<IOptionsMonitor<slskd.Options>>(),
             new OptionsAtStartup());
 
+        using var downloadAutoRetryService = new DownloadAutoRetryService(
+            Mock.Of<IDownloadService>(),
+            Mock.Of<ISoulseekClient>(),
+            Mock.Of<IOptionsMonitor<slskd.Options>>(),
+            new OptionsAtStartup());
+
         return new TransfersController(
             transferService.Object,
             optionsSnapshot.Object,
             stateSnapshot.Object,
             Mock.Of<IAutoReplaceService>(),
             autoReplaceBackgroundService,
+            downloadAutoRetryService,
             (acceleratedDownloads ?? new Mock<IAcceleratedDownloadService>()).Object,
             (transfersHub ?? CreateHubMock(out _)).Object);
     }

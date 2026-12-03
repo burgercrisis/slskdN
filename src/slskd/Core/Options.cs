@@ -1558,6 +1558,14 @@ namespace slskd
                     /// </summary>
                     [Range(0.0, 100.0)]
                     public double AlternateSourceSizeTolerancePercent { get; init; } = 5.0;
+
+                    /// <summary>
+                    ///     Gets a value indicating whether a peer coming online re-queues its failed downloads.
+                    /// </summary>
+                    [Argument(default, "download-retry-on-peer-online")]
+                    [EnvironmentVariable("DOWNLOAD_RETRY_ON_PEER_ONLINE")]
+                    [Description("re-queue a peer's failed downloads when that peer comes back online")]
+                    public bool RetryOnPeerOnline { get; init; } = false;
                 }
             }
         }

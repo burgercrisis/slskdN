@@ -1499,7 +1499,7 @@ public class DownloadServiceTests
 
         var plan = DownloadAutoRetryService.CreateRetryPlan(
             transfers,
-            new HashSet<Guid>(),
+            new System.Collections.Concurrent.ConcurrentDictionary<Guid, byte>(),
             new System.Collections.Concurrent.ConcurrentDictionary<string, int>(),
             new System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>(
                 new[] { new KeyValuePair<string, DateTime>("carol", now.AddMinutes(5)) },
@@ -1528,7 +1528,7 @@ public class DownloadServiceTests
 
         var plan = DownloadAutoRetryService.CreateRetryPlan(
             new[] { alreadyRetried, maxed, eligible },
-            new HashSet<Guid> { alreadyRetried.Id },
+            new System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> { [alreadyRetried.Id] = 0 },
             retryCounts,
             new System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>(),
             opts,
@@ -1547,7 +1547,7 @@ public class DownloadServiceTests
 
         var plan = DownloadAutoRetryService.CreateRetryPlan(
             new[] { retriedManyTimes },
-            new HashSet<Guid>(),
+            new System.Collections.Concurrent.ConcurrentDictionary<Guid, byte>(),
             retryCounts,
             new System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>(),
             new slskd.Options.GlobalOptions.GlobalDownloadOptions.AutoRetryOptions(),
@@ -1566,7 +1566,7 @@ public class DownloadServiceTests
 
         var plan = DownloadAutoRetryService.CreateRetryPlan(
             new[] { cover, log, track },
-            new HashSet<Guid>(),
+            new System.Collections.Concurrent.ConcurrentDictionary<Guid, byte>(),
             new System.Collections.Concurrent.ConcurrentDictionary<string, int>(),
             new System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>(),
             new slskd.Options.GlobalOptions.GlobalDownloadOptions.AutoRetryOptions(),
@@ -1586,7 +1586,7 @@ public class DownloadServiceTests
 
         var plan = await DownloadAutoRetryService.CreateRetryPlanAsync(
             ToAsyncSequence(transfers, () => enumerated++),
-            new HashSet<Guid>(),
+            new System.Collections.Concurrent.ConcurrentDictionary<Guid, byte>(),
             new System.Collections.Concurrent.ConcurrentDictionary<string, int>(),
             new System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>(),
             new slskd.Options.GlobalOptions.GlobalDownloadOptions.AutoRetryOptions(),
@@ -1617,7 +1617,7 @@ public class DownloadServiceTests
 
         var plan = await DownloadAutoRetryService.CreateRetryPlanAsync(
             ToAsyncSequence(ordered, () => enumerated++),
-            new HashSet<Guid>(),
+            new System.Collections.Concurrent.ConcurrentDictionary<Guid, byte>(),
             new System.Collections.Concurrent.ConcurrentDictionary<string, int>(),
             new System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>(),
             opts,
@@ -1734,6 +1734,42 @@ public class DownloadServiceTests
             }
 
             Assert.Empty(candidates);
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [Fact]
+    public async Task StreamAutoRetryCandidatesAsync_UsernameScopesToSinglePeer()
+    {
+        var databasePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{Guid.NewGuid():N}.db");
+        var options = new DbContextOptionsBuilder<TransfersDbContext>()
+            .UseSqlite($"Data Source={databasePath}")
+            .Options;
+        var now = DateTime.UtcNow;
+        var aliceFirst = CreateFailedDownload("alice", "a1.flac", now.AddHours(-3));
+        var aliceSecond = CreateFailedDownload("ALICE", "a2.flac", now.AddHours(-2));
+        var bob = CreateFailedDownload("bob", "b1.flac", now.AddHours(-2));
+
+        await using (var context = new TransfersDbContext(options))
+        {
+            await context.Database.EnsureCreatedAsync();
+            context.Transfers.AddRange(aliceFirst, aliceSecond, bob);
+            await context.SaveChangesAsync();
+        }
+
+        try
+        {
+            using var service = CreateDownloadService(options, new Mock<ISoulseekClient>());
+            var candidates = new List<slskd.Transfers.Transfer>();
+            await foreach (var candidate in service.StreamAutoRetryCandidatesAsync(now.AddHours(-1), "alice"))
+            {
+                candidates.Add(candidate);
+            }
+
+            Assert.Equal(new[] { aliceFirst.Id, aliceSecond.Id }, candidates.Select(candidate => candidate.Id));
         }
         finally
         {
@@ -2693,6 +2729,7 @@ public class DownloadServiceTests
             Mock.Of<IDownloadService>(),
             soulseekClient.Object,
             new TestOptionsMonitor<slskd.Options>(new slskd.Options()),
+            new slskd.OptionsAtStartup(),
             hashDb,
             autoReplace);
     }

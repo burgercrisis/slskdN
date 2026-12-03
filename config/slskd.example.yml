@@ -109,6 +109,7 @@
 #      alternate_sources_enabled: true # prefer cooled-down alternate sources from local HashDb/search before retrying the same peer
 #      max_alternate_source_searches_per_cycle: 1 # bounded network searches per scan when local evidence has no alternate
 #      alternate_source_size_tolerance_percent: 5 # maximum size difference for alternate-source retry candidates
+#      retry_on_peer_online: false # re-queue a peer's failed downloads when that peer comes back online (toggleable from the Downloads page)
 #    # Legacy auto-replace aliases; prefer the top-level auto_replace block below.
 #    auto_replace_stuck: true
 #    auto_replace_threshold: 5.0
