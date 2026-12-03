@@ -25,6 +25,7 @@ const defaults = {
   regionalFormat: 'system',
   playerVisible: true,
   searchAlbumCandidatesVisible: true,
+  confirmWishlistDelete: false,
 };
 
 const isObject = (value) =>
@@ -54,6 +55,9 @@ const normalizeStoredPreferences = (stored) => {
     searchAlbumCandidatesVisible: typeof stored.searchAlbumCandidatesVisible === 'boolean'
       ? stored.searchAlbumCandidatesVisible
       : defaults.searchAlbumCandidatesVisible,
+    confirmWishlistDelete: typeof stored.confirmWishlistDelete === 'boolean'
+      ? stored.confirmWishlistDelete
+      : defaults.confirmWishlistDelete,
   };
 };
 
@@ -65,6 +69,7 @@ const buildReport = (form) =>
     'slskdN browser experience preferences',
     `Regional format: ${form.regionalFormat}`,
     `Search: album_candidates=${form.searchAlbumCandidatesVisible}`,
+    `Wishlist: confirm_delete=${form.confirmWishlistDelete}`,
     `Player: visible=${form.playerVisible}`,
   ].join('\n');
 
@@ -231,9 +236,39 @@ const ExperienceSettings = () => {
                     dir={directionFor('Show album candidates preference')}
                     lang={languageFor('Show album candidates preference')}
                     checked={form.searchAlbumCandidatesVisible}
-                    label={localized('Show album candidates')}
+                    label={t('Show album candidates')}
                     onChange={(_, { checked }) =>
                       update('searchAlbumCandidatesVisible', Boolean(checked))
+                    }
+                    toggle
+                  />
+                }
+              />
+            </Form>
+          </Card.Content>
+        </Card>
+
+        <Card fluid>
+          <Card.Content>
+            <Card.Header>
+              <Icon name="trash" />
+              {localized('Wishlist')}
+            </Card.Header>
+            <Card.Meta>{localized('Whether deleting a wishlist item requires confirming in a dialog before it is removed.')}</Card.Meta>
+          </Card.Content>
+          <Card.Content>
+            <Form>
+              <Popup
+                content={localized('When enabled, deleting a wishlist item shows a confirmation dialog first. Disable to delete immediately without confirmation.')}
+                trigger={
+                  <Checkbox
+                    aria-label={t('Confirm wishlist delete preference')}
+                    dir={directionFor('Confirm wishlist delete preference')}
+                    lang={languageFor('Confirm wishlist delete preference')}
+                    checked={form.confirmWishlistDelete}
+                    label={t('Confirm wishlist deletion')}
+                    onChange={(_, { checked }) =>
+                      update('confirmWishlistDelete', Boolean(checked))
                     }
                     toggle
                   />
@@ -261,7 +296,7 @@ const ExperienceSettings = () => {
                     dir={directionFor('Show browser player preference')}
                     lang={languageFor('Show browser player preference')}
                     checked={form.playerVisible}
-                    label={localized('Show browser player')}
+                    label={t('Show browser player')}
                     onChange={(_, { checked }) =>
                       update('playerVisible', Boolean(checked))
                     }

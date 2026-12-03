@@ -1,6 +1,7 @@
 import Wishlist from './Wishlist';
 import * as spotifyIntegrationAPI from '../../lib/spotifyIntegration';
 import * as wishlistAPI from '../../lib/wishlist';
+import { setExperiencePreference } from '../../lib/experiencePreferences';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -161,6 +162,7 @@ describe('Wishlist', () => {
   });
 
   it('shows one delete confirmation with guidance in table and card views', async () => {
+    setExperiencePreference('confirmWishlistDelete', true);
     wishlistAPI.getAll.mockResolvedValue([
       {
         autoDownload: false,

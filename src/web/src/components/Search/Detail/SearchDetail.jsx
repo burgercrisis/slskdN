@@ -253,6 +253,7 @@ const SearchDetail = ({
   const [graphOpen, setGraphOpen] = useState(false);
   const [graphRequest, setGraphRequest] = useState(null);
   const [confirmDeleteWishlist, setConfirmDeleteWishlist] = useState(false);
+  const confirmWishlistDelete = useExperiencePreference('confirmWishlistDelete', false);
   const [deletingWishlist, setDeletingWishlist] = useState(false);
   const [wishlistModalOpen, setWishlistModalOpen] = useState(false);
   const [editWishlistOpen, setEditWishlistOpen] = useState(false);
@@ -949,7 +950,10 @@ const SearchDetail = ({
         loaded={loaded}
         loading={loading}
         onCreate={create}
-        onDeleteWishlist={() => setConfirmDeleteWishlist(true)}
+        onDeleteWishlist={() => {
+          if (confirmWishlistDelete) setConfirmDeleteWishlist(true);
+          else handleDeleteWishlist();
+        }}
         onEdit={handleEdit}
         onOpenGraph={openSearchGraph}
         onRemove={remove}

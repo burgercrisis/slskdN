@@ -17,6 +17,7 @@ import * as wishlistAPI from '../../lib/wishlist';
 import * as searchesAPI from '../../lib/searches';
 import * as optionsAPI from '../../lib/options';
 import { syncBlockedUsers } from '../../lib/userBlocks';
+import { useExperiencePreference } from '../../lib/experiencePreferences';
 import { TooltipButton } from '../Shared';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -95,6 +96,7 @@ const WishlistItemRow = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [running, setRunning] = useState(false);
   const [showSearches, setShowSearches] = useState(false);
+  const confirmWishlistDelete = useExperiencePreference('confirmWishlistDelete', false);
   const [relatedSearches, setRelatedSearches] = useState([]);
   const [loadingSearches, setLoadingSearches] = useState(false);
   const [expandedSearchId, setExpandedSearchId] = useState(null);
@@ -323,7 +325,10 @@ const WishlistItemRow = ({
             color="red"
             compact
             icon="trash"
-            onClick={() => setConfirmDelete(true)}
+            onClick={() => {
+              if (confirmWishlistDelete) setConfirmDelete(true);
+              else onDelete(item.id);
+            }}
             size="tiny"
             tooltip="Remove this wishlist entry after confirmation when you no longer want its search tracked."
            {...interfaceTextProps("Delete {searchText} from Wishlist")}/>
@@ -511,6 +516,7 @@ const WishlistItemCard = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [running, setRunning] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const confirmWishlistDelete = useExperiencePreference('confirmWishlistDelete', false);
   const [relatedSearches, setRelatedSearches] = useState([]);
   const [loadingSearches, setLoadingSearches] = useState(false);
   const [expandedSearchId, setExpandedSearchId] = useState(null);
@@ -754,7 +760,10 @@ const WishlistItemCard = ({
                   color="red"
                   compact
                   icon="trash"
-                  onClick={() => setConfirmDelete(true)}
+            onClick={() => {
+              if (confirmWishlistDelete) setConfirmDelete(true);
+              else onDelete(item.id);
+            }}
                   size="mini"
                  {...interfaceTextProps("Delete {searchText} from Wishlist")}/>
               }
