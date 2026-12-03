@@ -90,8 +90,10 @@ const TransfersHeader = ({
   onHideCompletedChange,
   onRemoveAll,
   onRetryAll,
+  onRetryOnPeerOnlineChange,
   removing = false,
   retrying = false,
+  retryOnPeerOnlineEnabled = false,
   server = { isConnected: true },
   totalCount = null,
   transfers,
@@ -316,6 +318,23 @@ const TransfersHeader = ({
             </button>
           }
          {...interfaceTextProps("Automatically find and replace stuck downloads with alternative sources. Replacements must be within {autoReplaceThreshold}% file size. This is separate from automatic retry of failed downloads; disable transfers.download.auto_retry.enabled to stop those retries.")}/>
+        <Nbsp />
+        <Popup
+          content={interfaceText("Automatically re-queue a peer's failed downloads when that peer comes back online. Separate from the periodic auto-retry of failed downloads.")}
+          position="bottom right"
+          trigger={
+            <button
+              aria-pressed={retryOnPeerOnlineEnabled}
+              className={`transfer-chip${retryOnPeerOnlineEnabled ? ' is-active' : ''}`}
+              disabled={!server.isConnected}
+              hidden={direction === 'upload'}
+              onClick={() => onRetryOnPeerOnlineChange?.(!retryOnPeerOnlineEnabled)}
+              type="button"
+            >
+              {localizedText('Retry on Login')}
+            </button>
+          }
+         {...interfaceTextProps("Automatically re-queue a peer's failed downloads when that peer comes back online. Separate from the periodic auto-retry of failed downloads.")}/>
         <Nbsp />
         <Popup
           content={localizedText(canApplyHumanCheck

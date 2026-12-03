@@ -3,6 +3,7 @@ import { interfaceText, interfaceTextProps, useInterfaceLanguage } from "../../l
 import { getApiErrorMessage } from '../../lib/apiErrorMessages';
 import './Transfers.css';
 import * as autoReplaceLibrary from '../../lib/autoReplace';
+import * as retryOnPeerOnlineLibrary from '../../lib/downloadRetryOnPeerOnline';
 import { createTransfersHubConnection } from '../../lib/hubFactory';
 import * as transfersLibrary from '../../lib/transfers';
 import {
@@ -123,6 +124,7 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
 
   const [autoReplaceEnabled, setAutoReplaceEnabled] = useState(false);
   const [acceleratedEnabled, setAcceleratedEnabled] = useState(false);
+  const [retryOnPeerOnlineEnabled, setRetryOnPeerOnlineEnabled] = useState(false);
 
   const [retryingSingle, setRetryingSingle] = useState(false);
   const [cancellingSingle, setCancellingSingle] = useState(false);
@@ -446,12 +448,14 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
   useEffect(() => {
     const fetchDownloadModeStatus = async () => {
       try {
-        const [autoReplaceStatus, acceleratedStatus] = await Promise.all([
+        const [autoReplaceStatus, acceleratedStatus, retryOnPeerOnlineStatus] = await Promise.all([
           autoReplaceLibrary.getAutoReplaceStatus(),
           transfersLibrary.getAcceleratedMode(),
+          retryOnPeerOnlineLibrary.getRetryOnPeerOnlineStatus(),
         ]);
         setAutoReplaceEnabled(autoReplaceStatus?.enabled ?? false);
         setAcceleratedEnabled(acceleratedStatus?.enabled ?? false);
+        setRetryOnPeerOnlineEnabled(retryOnPeerOnlineStatus?.enabled ?? false);
       } catch (error) {
         console.error('Failed to fetch download mode status:', error);
       }
@@ -709,6 +713,23 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
     } catch (error) {
       console.error('Failed to toggle auto-replace:', error);
       toast.error(interfaceText("Failed to toggle auto-replace"));
+    }
+  };
+
+  const handleRetryOnPeerOnlineChange = async (enabled) => {
+    try {
+      const status = enabled
+        ? await retryOnPeerOnlineLibrary.enableRetryOnPeerOnline()
+        : await retryOnPeerOnlineLibrary.disableRetryOnPeerOnline();
+      setRetryOnPeerOnlineEnabled(status?.enabled ?? enabled);
+      toast.info(
+        enabled
+          ? interfaceText('Retry on login enabled. A peer returning online will re-queue its failed downloads.')
+          : interfaceText('Retry on login disabled.'),
+      );
+    } catch (error) {
+      console.error('Failed to toggle retry-on-login:', error);
+      toast.error(interfaceText('Failed to toggle retry on login'));
     }
   };
 
@@ -973,8 +994,10 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
         onHideCompletedChange={(value) => updateViewState({ hideCompleted: value })}
         onRemoveAll={removeAll}
         onRetryAll={retryAll}
+        onRetryOnPeerOnlineChange={handleRetryOnPeerOnlineChange}
         removing={removing}
         retrying={retrying}
+        retryOnPeerOnlineEnabled={retryOnPeerOnlineEnabled}
         server={server}
         totalCount={counts[activeTab]}
         transfers={headerTransfers}
@@ -1154,6 +1177,9 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
           collapsedKeys={collapsedKeys}
           pinnedGroupKeys={pinnedGroupKeys}
           onPinGroup={togglePinGroup}
+          selectedFiles={selectedFiles}
+          selectedKeys={selectedKeys}
+          sort={sort}
           transfers={filteredTransfers}
         />
       ) : (

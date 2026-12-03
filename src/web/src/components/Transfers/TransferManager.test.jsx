@@ -8,15 +8,19 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
+import { toast } from 'react-toastify';
 
 const mocks = vi.hoisted(() => {
   const callbacks = {};
   return {
     callbacks,
+    disableRetryOnPeerOnline: vi.fn(),
+    enableRetryOnPeerOnline: vi.fn(),
     getAcceleratedMode: vi.fn(),
     getAutoReplaceStatus: vi.fn(),
     getChanges: vi.fn(),
     getHistory: vi.fn(),
+    getRetryOnPeerOnlineStatus: vi.fn(),
     hub: {
       on: vi.fn((name, callback) => {
         callbacks[name] = callback;
@@ -38,6 +42,12 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('../../lib/autoReplace', () => ({
   getAutoReplaceStatus: mocks.getAutoReplaceStatus,
+}));
+
+vi.mock('../../lib/downloadRetryOnPeerOnline', () => ({
+  disableRetryOnPeerOnline: mocks.disableRetryOnPeerOnline,
+  enableRetryOnPeerOnline: mocks.enableRetryOnPeerOnline,
+  getRetryOnPeerOnlineStatus: mocks.getRetryOnPeerOnlineStatus,
 }));
 
 vi.mock('../../lib/hubFactory', () => ({
@@ -76,15 +86,36 @@ vi.mock('./TransferTable', () => ({
 }));
 
 vi.mock('./TransfersHeader', () => ({
-  default: ({ onHideCompletedChange }) => (
-    <button onClick={() => onHideCompletedChange(false)} type="button">
-      Show completed
-    </button>
+  default: ({ onHideCompletedChange, onRetryOnPeerOnlineChange }) => (
+    <>
+      <button onClick={() => onHideCompletedChange(false)} type="button">
+        Show completed
+      </button>
+      <button onClick={() => onRetryOnPeerOnlineChange(true)} type="button">
+        Enable retry on login
+      </button>
+    </>
   ),
 }));
 
 vi.mock('./RequestDetailModal', () => ({
   default: () => null,
+}));
+
+vi.mock('./TransferGroupedTable', () => ({
+  default: ({
+    selectedFiles = [],
+    selectedKeys = new Set(),
+    sort,
+    transfers = [],
+  }) => (
+    <div>
+      <div data-testid="transfer-grouped-table">{transfers.length}</div>
+      <div data-testid="grouped-selected-count">{selectedKeys.size}</div>
+      <div data-testid="grouped-selected-files">{selectedFiles.length}</div>
+      <div data-testid="grouped-sort-key">{sort?.key ?? 'missing'}</div>
+    </div>
+  ),
 }));
 
 vi.mock('react-toastify', () => ({
@@ -116,6 +147,9 @@ describe('TransferManager reconciliation', () => {
     Object.keys(mocks.callbacks).forEach((key) => delete mocks.callbacks[key]);
     mocks.getAcceleratedMode.mockResolvedValue({ enabled: false });
     mocks.getAutoReplaceStatus.mockResolvedValue({ enabled: false });
+    mocks.getRetryOnPeerOnlineStatus.mockResolvedValue({ enabled: false });
+    mocks.enableRetryOnPeerOnline.mockResolvedValue({ enabled: true });
+    mocks.disableRetryOnPeerOnline.mockResolvedValue({ enabled: false });
     mocks.getChanges.mockResolvedValue({
       counts: { download: 0, upload: 0 },
       cursor: 100,
@@ -447,5 +481,51 @@ describe('TransferManager reconciliation', () => {
       offset: 1,
     });
     expect(screen.getByTestId('transfer-table')).toHaveTextContent('3');
+  });
+
+  it('loads retry-on-login status on mount and toggles it from the header', async () => {
+    render(<TransferManager direction="download" />);
+    await flush();
+
+    expect(mocks.getRetryOnPeerOnlineStatus).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Enable retry on login' }),
+    );
+    await flush();
+
+    expect(mocks.enableRetryOnPeerOnline).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalled();
+  });
+
+  it('renders the grouped table with the required selection and sort props', async () => {
+    mocks.getChanges.mockResolvedValue({
+      counts: { download: 1, upload: 0 },
+      cursor: 100,
+      hasMore: false,
+      nextAfterId: null,
+      nextAfterRequestedAt: null,
+      transfers: [{
+        direction: 'Download',
+        filename: 'Music\\grouped.flac',
+        id: 'grouped-1',
+        state: 'Queued',
+        username: 'listener',
+      }],
+    });
+
+    render(<TransferManager direction="download" />);
+    await flush();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Group by peer/folder' }),
+    );
+    await flush();
+
+    expect(screen.getByTestId('transfer-grouped-table')).toHaveTextContent('1');
+    // These three props were dropped by the pinning commit and broke the grouped view.
+    expect(screen.getByTestId('grouped-selected-count')).toHaveTextContent('0');
+    expect(screen.getByTestId('grouped-selected-files')).toHaveTextContent('0');
+    expect(screen.getByTestId('grouped-sort-key')).not.toHaveTextContent('missing');
   });
 });

@@ -122,4 +122,69 @@ describe('TransfersHeader', () => {
     expect(retryLabel).toHaveAttribute('lang', 'ar');
     expect(retryLabel).toHaveAttribute('dir', 'rtl');
   });
+
+  it('renders the retry-on-login chip on downloads and reflects its state', () => {
+    const onRetryOnPeerOnlineChange = vi.fn();
+    render(
+      <AppContext.Provider value={{ options: {} }}>
+        <TransfersHeader
+          direction="download"
+          onCancelAll={vi.fn()}
+          onRemoveAll={vi.fn()}
+          onRetryAll={vi.fn()}
+          onRetryOnPeerOnlineChange={onRetryOnPeerOnlineChange}
+          retryOnPeerOnlineEnabled
+          server={{ isConnected: true }}
+          totalCount={1}
+          transfers={[]}
+        />
+      </AppContext.Provider>,
+    );
+
+    const chip = screen.getByRole('button', { name: 'Retry on Login' });
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(chip);
+    expect(onRetryOnPeerOnlineChange).toHaveBeenCalledWith(false);
+  });
+
+  it('hides the retry-on-login chip on uploads', () => {
+    render(
+      <AppContext.Provider value={{ options: {} }}>
+        <TransfersHeader
+          direction="upload"
+          onCancelAll={vi.fn()}
+          onRemoveAll={vi.fn()}
+          onRetryAll={vi.fn()}
+          onRetryOnPeerOnlineChange={vi.fn()}
+          server={{ isConnected: true }}
+          totalCount={1}
+          transfers={[]}
+        />
+      </AppContext.Provider>,
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'Retry on Login' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('disables the retry-on-login chip when disconnected', () => {
+    render(
+      <AppContext.Provider value={{ options: {} }}>
+        <TransfersHeader
+          direction="download"
+          onCancelAll={vi.fn()}
+          onRemoveAll={vi.fn()}
+          onRetryAll={vi.fn()}
+          onRetryOnPeerOnlineChange={vi.fn()}
+          server={{ isConnected: false }}
+          totalCount={1}
+          transfers={[]}
+        />
+      </AppContext.Provider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Retry on Login' })).toBeDisabled();
+  });
 });
