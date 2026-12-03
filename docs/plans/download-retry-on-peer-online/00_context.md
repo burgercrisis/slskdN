@@ -1,9 +1,24 @@
 # 00 — Context (Source of Truth)
 
 - **Plan name:** `download-retry-on-peer-online`
-- **Status:** Planning complete — awaiting user signoff before handoff to Orchestrator
+- **Status:** Implemented (Phase 1-3) — awaiting user manual verification + signoff (Phase 4)
 - **Owner:** Architect
-- **Last updated:** 2026-12-02
+- **Last updated:** 2026-12-03
+
+## 7. Implementation checkpoint (2026-12-03)
+
+- Backend: option `Global.Download.AutoRetry.RetryOnPeerOnline` (default `false`); username-scoped
+  `StreamAutoRetryCandidatesAsync`; `DownloadAutoRetryService` runtime toggle + JSON state
+  (`download-retry-on-peer-online-state.json`) + `UserStatusChanged` (Online-only) trigger with
+  30s per-peer debounce and single active pass; singleton DI; `TransfersController`
+  GET/enable/disable at `downloads/retry-on-peer-online`.
+- Frontend: `lib/downloadRetryOnPeerOnline.js`; "Retry on Login" chip (download only, `aria-pressed`,
+  disabled when disconnected); `TransferManager` state/handler/toasts.
+- i18n: 5 new keys in all 12 catalogs (plus 2 pre-existing missing keys backfilled).
+- Tests: `DownloadAutoRetryServiceTests` (12), username-scope DB test, lib/header/manager frontend tests.
+- Verification: backend build 0 errors; `dotnet test` downloads 85/85, controller/DI 45/45;
+  `pnpm --dir src/web test` Transfers+lib 451 passed with 1 pre-existing locale-coverage failure.
+- Note: `retriedIds` changed to `ConcurrentDictionary` for thread-safety across the two retry paths.
 
 ## 1. Request
 
