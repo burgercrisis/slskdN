@@ -119,6 +119,7 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
   const [searchText, setSearchText] = useState('');
   const [selectedKeys, setSelectedKeys] = useState(() => new Set());
   const [collapsedKeys, setCollapsedKeys] = useState(() => new Set());
+  const [pinnedGroupKeys, setPinnedGroupKey] = useState(new Set());
 
   const [autoReplaceEnabled, setAutoReplaceEnabled] = useState(false);
   const [acceleratedEnabled, setAcceleratedEnabled] = useState(false);
@@ -851,6 +852,18 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
     });
   }, []);
 
+  const togglePinGroup = useCallback((key) => {
+    setPinnedGroupKeys((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }, []);
+
   const { peerGroupKeys, folderGroupKeys } = useMemo(() => {
     const groups = groupTransfersByPeerFolder(filteredTransfers);
     return {
@@ -1139,9 +1152,8 @@ const TransferManager = ({ direction, server = { isConnected: true } }) => {
           onSortChange={(nextSort) => updateViewState({ sort: nextSort })}
           onToggleCollapse={toggleCollapse}
           collapsedKeys={collapsedKeys}
-          selectedFiles={selectedFiles}
-          selectedKeys={selectedKeys}
-          sort={sort}
+          pinnedGroupKeys={pinnedGroupKeys}
+          onPinGroup={togglePinGroup}
           transfers={filteredTransfers}
         />
       ) : (

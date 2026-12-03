@@ -49,6 +49,7 @@ import Response from '../Response';
 import SearchDetailHeader from './SearchDetailHeader';
 import SearchFilterModal from './SearchFilterModal';
 import LockablePanel from '../../Shared/LockablePanel';
+import { usePinnedPanels } from '../../../lib/pinnedPanels';
 import { WishlistModal } from '../../Wishlist/Wishlist';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
@@ -167,6 +168,26 @@ const SearchDetail = ({
 }) => {
   const regionalLocale = useRegionalLocale();
   const { t, languageFor, directionFor } = useInterfaceLanguage();
+  // A single lock control drives both the header and options panes so they pin
+  // and unpin together, stacking one above the other via the shared provider.
+  const { pinned: pinnedPanels, toggle: togglePinnedPanel } = usePinnedPanels();
+  const bothPanesPinned = Boolean(
+    pinnedPanels?.has('search-detail-header')
+    && pinnedPanels?.has('search-detail-options'),
+  );
+  const toggleBothPanes = useCallback(() => {
+    const shouldPin = !(
+      pinnedPanels?.has('search-detail-header')
+      && pinnedPanels?.has('search-detail-options')
+    );
+    if (shouldPin) {
+      if (!pinnedPanels?.has('search-detail-header')) togglePinnedPanel?.('search-detail-header');
+      if (!pinnedPanels?.has('search-detail-options')) togglePinnedPanel?.('search-detail-options');
+    } else {
+      if (pinnedPanels?.has('search-detail-header')) togglePinnedPanel?.('search-detail-header');
+      if (pinnedPanels?.has('search-detail-options')) togglePinnedPanel?.('search-detail-options');
+    }
+  }, [pinnedPanels, togglePinnedPanel]);
   const localized = useCallback((source, parameters) => (
     <span dir={directionFor(source)} lang={languageFor(source)}>
       {t(source, parameters)}
@@ -908,7 +929,19 @@ const SearchDetail = ({
 
   return (
     <>
-      <LockablePanel id="search-detail-header">
+      <LockablePanel id="search-detail-header" showPin={false}>
+      <button
+        aria-label={bothPanesPinned ? t('Unlock panel') : t('Lock panel')}
+        aria-pressed={bothPanesPinned}
+        className="lockable-panel__pin"
+        dir={directionFor(bothPanesPinned ? 'Unlock panel' : 'Lock panel')}
+        lang={languageFor(bothPanesPinned ? 'Unlock panel' : 'Lock panel')}
+        onClick={toggleBothPanes}
+        title={bothPanesPinned ? t('Unlock panel') : t('Lock panel')}
+        type="button"
+      >
+        <Icon name={bothPanesPinned ? 'lock' : 'lock open'} />
+      </button>
       <SearchDetailHeader
         creating={creating}
         deletingWishlist={deletingWishlist}
@@ -959,7 +992,7 @@ const SearchDetail = ({
           open={graphOpen}
         />
         {loaded && (
-          <LockablePanel id="search-detail-options">
+          <LockablePanel id="search-detail-options" showPin={false}>
           <Segment
             className="search-options"
             raised

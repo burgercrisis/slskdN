@@ -13,12 +13,28 @@ import './LockablePanel.css';
  * Wraps a panel with a pin toggle. When pinned, the panel becomes sticky at the
  * top of the scroll container (below the nav), stacking below any other pinned
  * panels. Pin state is persisted per browser.
+ *
+ * Props:
+ * - `showPin` (default true): set false to hide the built-in pin button so a
+ *   single external control can drive several panels at once.
+ * - `pinned` / `onToggle`: optional overrides so an external control can own the
+ *   pin state instead of the per-id context state.
  */
-const LockablePanel = ({ children, className = '', id }) => {
+const LockablePanel = ({
+  children,
+  className = '',
+  id,
+  showPin = true,
+  pinned: pinnedProp,
+  onToggle,
+}) => {
   const { t, languageFor, directionFor } = useInterfaceLanguage();
-  const { pinned, toggle } = usePinnedPanel(id);
+  const { pinned: contextPinned, toggle } = usePinnedPanel(id);
   const { register } = usePinnedPanels();
   const ref = useRef(null);
+
+  const pinned = pinnedProp ?? contextPinned;
+  const handleToggle = onToggle ?? toggle;
 
   useEffect(() => {
     if (!ref.current) return undefined;
@@ -36,24 +52,26 @@ const LockablePanel = ({ children, className = '', id }) => {
       data-lockable-panel={id}
       ref={ref}
     >
-      <Popup
-        content={t(tooltipSource)}
-        position="top center"
-        trigger={(
-          <button
-            aria-label={t(labelSource)}
-            aria-pressed={pinned}
-            className="lockable-panel__pin"
-            dir={directionFor(labelSource)}
-            lang={languageFor(labelSource)}
-            onClick={toggle}
-            title={t(labelSource)}
-            type="button"
-          >
-            <Icon name={pinned ? 'lock' : 'lock open'} />
-          </button>
-        )}
-      />
+      {showPin && (
+        <Popup
+          content={t(tooltipSource)}
+          position="top center"
+          trigger={(
+            <button
+              aria-label={t(labelSource)}
+              aria-pressed={pinned}
+              className="lockable-panel__pin"
+              dir={directionFor(labelSource)}
+              lang={languageFor(labelSource)}
+              onClick={handleToggle}
+              title={t(labelSource)}
+              type="button"
+            >
+              <Icon name={pinned ? 'lock' : 'lock open'} />
+            </button>
+          )}
+        />
+      )}
       {children}
     </div>
   );

@@ -11,11 +11,12 @@ import { visibleColumnDefinitions } from '../../lib/transferColumns';
 import {
   buildGroupedDisplayRows,
   groupTransfersByPeerFolder,
+  peerGroupKey,
 } from '../../lib/transferGrouping';
 import TransferRow from './TransferRow';
 import TransferTableHeader from './TransferTableHeader';
 import { useTransferColumnState } from './useTransferColumnState';
-import React, { useMemo, useRef, useState, useEffect } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState, useEffect } from 'react';
 import { Button, Checkbox, Icon, Popup } from 'semantic-ui-react';
 import { List } from 'react-window';
 
@@ -33,6 +34,8 @@ const TransferGroupHeader = ({
   onRetryFiles,
   onCancelFiles,
   onRemoveFiles,
+  pinned,
+  onPinGroup,
 }) => {
   const { t, languageFor, directionFor } = useInterfaceLanguage();
   const localized = (source, parameters) => (
@@ -70,6 +73,18 @@ const TransferGroupHeader = ({
           type="button"
         >
           <Icon name={collapsed ? 'chevron right' : 'chevron down'} />
+        </Button>
+        <Button
+          aria-pressed={pinned}
+          aria-label={pinned ? interfaceText('Unpin group') : interfaceText('Pin group')}
+          basic
+          className="transfer-group-toggle"
+          compact
+          icon
+          onClick={onPinGroup}
+          type="button"
+        >
+          <Icon name={pinned ? 'lock' : 'lock open'} />
         </Button>
         <Checkbox
           aria-label={localized('Select all files in {title}', { title })}
@@ -126,7 +141,7 @@ const TransferGroupHeader = ({
                 {...interfaceTextProps("Remove group")}/>
             }
            {...interfaceTextProps("Remove all completed transfers in this group from the list.")}/>
-        )}
+          )}
         <Popup
           content={interfaceText("Show aggregate details for this group.")}
           position="top center"
@@ -180,6 +195,8 @@ const GroupedListRow = React.memo(({ index, style, ...data }) => {
   const isPeer = row.type === 'peer';
   const files = isPeer ? row.group.files : row.folder.files;
   const title = isPeer ? row.group.username : row.folder.directory;
+  const groupKey = peerGroupKey(row.group.username);
+  const pinned = data.pinnedGroupKeys.has(groupKey);
 
   return (
     <div style={style}>
@@ -195,6 +212,8 @@ const GroupedListRow = React.memo(({ index, style, ...data }) => {
         onRetryFiles={data.onRetryFiles}
         onCancelFiles={data.onCancelFiles}
         onRemoveFiles={data.onRemoveFiles}
+        pinned={pinned}
+        onPinGroup={() => data.onPinGroup?.(groupKey)}
       />
     </div>
   );
@@ -222,6 +241,8 @@ const TransferGroupedTable = ({
   onSortChange,
   collapsedKeys,
   onToggleCollapse,
+  pinnedGroupKeys = new Set(),
+  onPinGroup,
 }) => {
   useInterfaceLanguage();
   const [localSort, setLocalSort] = useState({ direction: 'descending', key: 'requested' });
@@ -253,23 +274,74 @@ const TransferGroupedTable = ({
 
   const sorted = useMemo(() => sortTransfers(transfers, sort), [transfers, sort]);
   const groups = useMemo(() => groupTransfersByPeerFolder(sorted), [sorted]);
-  const rows = useMemo(
-    () => buildGroupedDisplayRows(groups, collapsedKeys ?? new Set()),
-    [groups, collapsedKeys],
-  );
-
   const allSelected = sorted.length > 0 && sorted.every((t) => selectedKeys.has(transferKey(t)));
+
+  // Separate pinned groups from non-pinned groups
+  const pinnedGroups = groups.filter((group) => pinnedGroupKeys.has(peerGroupKey(group.username)));
+  const nonPinnedGroups = groups.filter((group) => !pinnedGroupKeys.has(peerGroupKey(group.username)));
+
+  // Build pinned groups with a cumulative offset (DOM order) and total height.
+  // Each pinned group is rendered as a fixed bar at the top; a flow spacer of
+  // the same height keeps the content below from being covered.
+  // Only peer and folder headers are pinned; file rows stay in the scrollable
+  // list below so the spacer height matches the rendered pinned content.
+  // Heights are measured from the actual DOM (via refs) so the spacer always
+  // matches the rendered pinned panel, regardless of CSS/font differences.
+  const pinnedPanelEls = useRef(new Map());
+  const [pinnedHeights, setPinnedHeights] = useState({});
+  const pinnedSignature = pinnedGroups.map((g) => peerGroupKey(g.username)).join('|');
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const next = {};
+      pinnedPanelEls.current.forEach((el, key) => {
+        if (el) next[key] = el.offsetHeight;
+      });
+      setPinnedHeights((prev) => {
+        if (Object.keys(next).length === 0) return prev;
+        const changed = Object.keys(next).some((k) => prev[k] !== next[k])
+          || Object.keys(prev).length !== Object.keys(next).length;
+        return changed ? next : prev;
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    pinnedPanelEls.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [pinnedSignature]);
+
+  let pinnedOffset = 0;
+  const pinnedGroupsWithLayout = pinnedGroups.map((group) => {
+    const allRows = buildGroupedDisplayRows([group], collapsedKeys ?? new Set());
+    const pinnedRows = allRows.filter((row) => row.type !== 'file');
+    const groupKey = peerGroupKey(group.username);
+    const calcHeight = pinnedRows.reduce((sum, row) => sum + row.height, 0);
+    const height = pinnedHeights[groupKey] ?? calcHeight;
+    const layout = { group, rows: pinnedRows, height, offset: pinnedOffset, groupKey };
+    pinnedOffset += height;
+    return layout;
+  });
+
+  // Combine pinned rows (with offsets) and non-pinned rows
+  const rows = useMemo(
+    () => buildGroupedDisplayRows(nonPinnedGroups, collapsedKeys ?? new Set()),
+    [nonPinnedGroups, collapsedKeys],
+  );
 
   const itemData = useMemo(() => ({
     rows,
     collapsedKeys: collapsedKeys ?? new Set(),
+    pinnedGroupKeys: pinnedGroupKeys ?? new Set(),
+    onPinGroup,
     onToggleCollapse,
     onCancel, onRemove, onRetry, onOpenRequest,
     onRetryFiles, onCancelFiles, onRemoveFiles,
     onSelectAll, onSelectionChange, selectedKeys,
     direction,
     cols: keys, widths: colState.widths,
-  }), [rows, collapsedKeys, onToggleCollapse, onCancel, onRemove, onRetry, onOpenRequest, onRetryFiles, onCancelFiles, onRemoveFiles, onSelectAll, onSelectionChange, selectedKeys, direction, keys, colState.widths]);
+  }), [rows, collapsedKeys, pinnedGroupKeys, onPinGroup, onToggleCollapse, onCancel, onRemove, onRetry, onOpenRequest, onRetryFiles, onCancelFiles, onRemoveFiles, onSelectAll, onSelectionChange, selectedKeys, direction, keys, colState.widths]);
 
   const gridRef = useRef(null);
   const [gridHeight, setGridHeight] = useState(400);
@@ -345,6 +417,43 @@ const TransferGroupedTable = ({
           </Button.Group>
         </div>
       )}
+      {pinnedGroupsWithLayout.map(({ group, rows: groupRows, height, offset, groupKey }) => (
+        <React.Fragment key={group.username}>
+          <div
+            ref={(el) => {
+              if (el) pinnedPanelEls.current.set(groupKey, el);
+              else pinnedPanelEls.current.delete(groupKey);
+            }}
+            className="lockable-panel is-pinned"
+            style={{
+              position: 'fixed',
+              top: `calc(var(--slskdn-nav-height, 58px) + ${offset}px)`,
+              left: 0,
+              width: '100%',
+              zIndex: 60,
+            }}
+          >
+            {groupRows.map((row) => (
+              <TransferGroupHeader
+                key={row.key}
+                level={row.type}
+                title={row.type === 'peer' ? group.username : row.folder.directory}
+                files={row.type === 'peer' ? group.files : row.folder.files}
+                collapsed={collapsedKeys.has(row.key)}
+                onToggle={() => onToggleCollapse(row.key)}
+                selectedKeys={selectedKeys}
+                direction={direction}
+                onRetryFiles={onRetryFiles}
+                onCancelFiles={onCancelFiles}
+                onRemoveFiles={onRemoveFiles}
+                pinned
+                onPinGroup={() => onPinGroup?.(peerGroupKey(group.username))}
+              />
+            ))}
+          </div>
+          <div className="lockable-panel-spacer" style={{ height }} />
+        </React.Fragment>
+      ))}
       <div aria-label={interfaceText("Grouped transfers")} aria-rowcount={rows.length} className="transfer-grid" ref={gridRef} role="grid" {...interfaceTextProps("Grouped transfers")}>
         <TransferTableHeader
           colState={colState}

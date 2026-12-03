@@ -497,6 +497,13 @@
   padding: 4px 10px !important;
 }
 
+/* Spacer that holds the document-flow position of a pinned panel so the
+   content below is not visually blocked by the fixed-position pinned bar. */
+.lockable-panel-spacer {
+  width: 100%;
+  display: block;
+}
+
 /* ── Grouped (peer → folder) view ───────────────────────── */
 
 .transfer-group-header {

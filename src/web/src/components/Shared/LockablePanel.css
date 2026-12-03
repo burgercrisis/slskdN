@@ -7,12 +7,16 @@
 }
 
 /* Pinned panels dock to the top bar and stay there as the page scrolls
-   beneath them. They snap to the nav height immediately on lock. */
+   beneath them. They snap to the nav height immediately on lock.
+   `position: sticky` keeps them in document flow so content (e.g. search
+   results) flows below them instead of being visually covered — unlike
+   `position: fixed`, which removes panels from flow and blocks content.
+   Multiple pinned panels stack one above the other via --pin-offset. */
 .lockable-panel.is-pinned {
-  position: fixed;
+  position: sticky;
   left: 0;
   width: 100%;
-  top: calc(var(--slskdn-nav-height, 58px) + var(--pin-offset, 0px));
+  top: var(--pin-offset, 0px);
   z-index: 60;
   background: var(--slskdn-nav-background, var(--smui-menu-inverted-background, #1b1c1d));
   border-bottom: 1px solid var(--slskdn-nav-border, var(--slskd-tertiary-border-color, rgba(255, 255, 255, 0.12)));
