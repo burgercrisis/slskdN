@@ -18,7 +18,9 @@ import * as searchesAPI from '../../lib/searches';
 import * as optionsAPI from '../../lib/options';
 import { syncBlockedUsers } from '../../lib/userBlocks';
 import { useExperiencePreference } from '../../lib/experiencePreferences';
+import { usePinnedPanels } from '../../lib/pinnedPanels';
 import { TooltipButton } from '../Shared';
+import LockablePanel from '../Shared/LockablePanel';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -1470,7 +1472,28 @@ const CsvImportModal = ({ onClose, onImport }) => {
 };
 
 const Wishlist = () => {
-  useInterfaceLanguage();
+  const { t, languageFor, directionFor } = useInterfaceLanguage();
+  // A single lock control drives both the header and the filter/view toolbar so
+  // they pin and unpin together, stacking one above the other via the shared
+  // provider (mirrors the search detail page behaviour).
+  const { pinned: pinnedPanels, toggle: togglePinnedPanel } = usePinnedPanels();
+  const bothPanelsPinned = Boolean(
+    pinnedPanels?.has('wishlist-header')
+    && pinnedPanels?.has('wishlist-toolbar'),
+  );
+  const toggleBothPanels = useCallback(() => {
+    const shouldPin = !(
+      pinnedPanels?.has('wishlist-header')
+      && pinnedPanels?.has('wishlist-toolbar')
+    );
+    if (shouldPin) {
+      if (!pinnedPanels?.has('wishlist-header')) togglePinnedPanel?.('wishlist-header');
+      if (!pinnedPanels?.has('wishlist-toolbar')) togglePinnedPanel?.('wishlist-toolbar');
+    } else {
+      if (pinnedPanels?.has('wishlist-header')) togglePinnedPanel?.('wishlist-header');
+      if (pinnedPanels?.has('wishlist-toolbar')) togglePinnedPanel?.('wishlist-toolbar');
+    }
+  }, [pinnedPanels, togglePinnedPanel]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalItem, setModalItem] = useState(null);
@@ -1793,64 +1816,82 @@ const Wishlist = () => {
 
   return (
     <div className="wishlist-container">
-      <Segment
-        className="wishlist-header"
-        clearing
+      <LockablePanel
+        className="wishlist-lockable-header"
+        id="wishlist-header"
+        showPin={false}
       >
-        <Header
-          as="h2"
-          floated="left"
+        <button
+          aria-label={bothPanelsPinned ? t('Unlock panel') : t('Lock panel')}
+          aria-pressed={bothPanelsPinned}
+          className="lockable-panel__pin"
+          dir={directionFor(bothPanelsPinned ? 'Unlock panel' : 'Lock panel')}
+          lang={languageFor(bothPanelsPinned ? 'Unlock panel' : 'Lock panel')}
+          onClick={toggleBothPanels}
+          title={bothPanelsPinned ? t('Unlock panel') : t('Lock panel')}
+          type="button"
         >
-          <Icon name="star" />
-          <Header.Content>
-            <LocalizedText source={"Wishlist"} /><Header.Subheader>
-              <LocalizedText source={"Saved searches that run automatically"} /></Header.Subheader>
-          </Header.Content>
-        </Header>
-        <Popup
-          content={interfaceText(autoSearchEnabled
-            ? 'Auto-search is on — enabled items are searched automatically in the background.'
-            : 'Auto-search is paused — items will not be searched until you turn it back on.')}
-          trigger={
-            <Checkbox
-              checked={autoSearchEnabled}
-              className="wishlist-autosearch-toggle"
-              disabled={togglingAutoSearch}
-              floated="right"
-              label={interfaceText(autoSearchEnabled ? 'Auto-search on' : 'Auto-search off')}
-              onChange={handleToggleAutoSearch}
-              toggle
-            />
-          }
-        />
-        <Popup
-          content={interfaceText("Add one saved search to the wishlist. Enabled wishlist entries run later using the normal conservative scheduler.")}
-          trigger={
-            <Button
-              floated="right"
-              icon
-              labelPosition="left"
-              onClick={handleAdd}
-              primary
-            >
-              <Icon name="plus" />
-              <LocalizedText source={"Add Search"} /></Button>
-          }
-         {...interfaceTextProps("Add one saved search to the wishlist. Enabled wishlist entries run later using the normal conservative scheduler.")}/>
-        <Popup
-          content={interfaceText("Import a playlist CSV, such as a TuneMyMusic export, into wishlist searches without starting a large search burst immediately.")}
-          trigger={
-            <Button
-              floated="right"
-              icon
-              labelPosition="left"
-              onClick={handleImportClick}
-            >
-              <Icon name="file alternate outline" />
-              <LocalizedText source={"Import CSV"} /></Button>
-          }
-         {...interfaceTextProps("Import a playlist CSV, such as a TuneMyMusic export, into wishlist searches without starting a large search burst immediately.")}/>
-      </Segment>
+          <Icon name={bothPanelsPinned ? 'lock' : 'lock open'} />
+        </button>
+        <Segment
+          className="wishlist-header"
+          clearing
+        >
+          <Header
+            as="h2"
+            floated="left"
+          >
+            <Icon name="star" />
+            <Header.Content>
+              <LocalizedText source={"Wishlist"} /><Header.Subheader>
+                <LocalizedText source={"Saved searches that run automatically"} /></Header.Subheader>
+            </Header.Content>
+          </Header>
+          <Popup
+            content={interfaceText(autoSearchEnabled
+              ? 'Auto-search is on — enabled items are searched automatically in the background.'
+              : 'Auto-search is paused — items will not be searched until you turn it back on.')}
+            trigger={
+              <Checkbox
+                checked={autoSearchEnabled}
+                className="wishlist-autosearch-toggle"
+                disabled={togglingAutoSearch}
+                floated="right"
+                label={interfaceText(autoSearchEnabled ? 'Auto-search on' : 'Auto-search off')}
+                onChange={handleToggleAutoSearch}
+                toggle
+              />
+            }
+          />
+          <Popup
+            content={interfaceText("Add one saved search to the wishlist. Enabled wishlist entries run later using the normal conservative scheduler.")}
+            trigger={
+              <Button
+                floated="right"
+                icon
+                labelPosition="left"
+                onClick={handleAdd}
+                primary
+              >
+                <Icon name="plus" />
+                <LocalizedText source={"Add Search"} /></Button>
+            }
+           {...interfaceTextProps("Add one saved search to the wishlist. Enabled wishlist entries run later using the normal conservative scheduler.")}/>
+          <Popup
+            content={interfaceText("Import a playlist CSV, such as a TuneMyMusic export, into wishlist searches without starting a large search burst immediately.")}
+            trigger={
+              <Button
+                floated="right"
+                icon
+                labelPosition="left"
+                onClick={handleImportClick}
+              >
+                <Icon name="file alternate outline" />
+                <LocalizedText source={"Import CSV"} /></Button>
+            }
+           {...interfaceTextProps("Import a playlist CSV, such as a TuneMyMusic export, into wishlist searches without starting a large search burst immediately.")}/>
+        </Segment>
+      </LockablePanel>
 
       {!loading && (
         <Segment className="wishlist-request-summary">
@@ -2030,6 +2071,11 @@ const Wishlist = () => {
                 <LocalizedText source={"Clear"} /></TooltipButton>
             </Segment>
           )}
+          <LockablePanel
+            className="wishlist-lockable-toolbar"
+            id="wishlist-toolbar"
+            showPin={false}
+          >
           <div style={{ marginBottom: '0.75em', display: 'flex', gap: '0.5em', alignItems: 'center', flexWrap: 'wrap' }}>
             <Button.Group size="mini">
               <Popup
@@ -2152,6 +2198,7 @@ const Wishlist = () => {
               </Button.Group>
             )}
           </div>
+          </LockablePanel>
           {viewMode === 'table' ? (
             <Table
               celled

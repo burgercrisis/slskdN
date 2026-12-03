@@ -11,6 +11,24 @@
   margin-bottom: 1em !important;
 }
 
+/* Make room for the absolutely-positioned lock button so it does not overlap
+   the floated-right header controls. */
+.wishlist-lockable-header .wishlist-header {
+  padding-right: 44px;
+}
+
+/* Compact pinned wishlist panels so they read as an extension of the top bar
+   rather than full-height panels below it (mirrors the search detail page). */
+.lockable-panel.is-pinned .wishlist-header {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding: 6px 12px !important;
+}
+
+.lockable-panel.is-pinned .wishlist-lockable-toolbar > div {
+  margin-bottom: 0 !important;
+}
+
 .wishlist-request-summary {
   margin-bottom: 1em !important;
 }

@@ -1,6 +1,7 @@
 import Wishlist from './Wishlist';
 import * as spotifyIntegrationAPI from '../../lib/spotifyIntegration';
 import * as wishlistAPI from '../../lib/wishlist';
+import { PinnedPanelsProvider } from '../../lib/pinnedPanels';
 import { setExperiencePreference } from '../../lib/experiencePreferences';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -462,5 +463,50 @@ describe('Wishlist', () => {
       expect.arrayContaining(['wish-1', 'wish-2']),
       'mp3 minbr:320',
     );
+  });
+
+  it('locks and unlocks the header and toolbar together from a single control', async () => {
+    wishlistAPI.getAll.mockResolvedValue([
+      {
+        autoDownload: false,
+        enabled: true,
+        id: 'wish-1',
+        lastMatchCount: 0,
+        lastSearchedAt: null,
+        searchText: 'rare album',
+        totalSearchCount: 0,
+      },
+    ]);
+
+    render(
+      <PinnedPanelsProvider>
+        <MemoryRouter>
+          <Wishlist />
+        </MemoryRouter>
+      </PinnedPanelsProvider>,
+    );
+
+    expect(await screen.findByText('rare album')).toBeInTheDocument();
+
+    const lockButton = screen.getByRole('button', { name: 'Lock panel' });
+    expect(lockButton).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(lockButton);
+
+    const unlockButton = screen.getByRole('button', { name: 'Unlock panel' });
+    expect(unlockButton).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelector('[data-lockable-panel="wishlist-header"]'))
+      .toHaveClass('is-pinned');
+    expect(document.querySelector('[data-lockable-panel="wishlist-toolbar"]'))
+      .toHaveClass('is-pinned');
+
+    fireEvent.click(unlockButton);
+
+    expect(screen.getByRole('button', { name: 'Lock panel' }))
+      .toHaveAttribute('aria-pressed', 'false');
+    expect(document.querySelector('[data-lockable-panel="wishlist-header"]'))
+      .not.toHaveClass('is-pinned');
+    expect(document.querySelector('[data-lockable-panel="wishlist-toolbar"]'))
+      .not.toHaveClass('is-pinned');
   });
 });
