@@ -1,9 +1,10 @@
 # 00 — Source of Truth: Fix Large-Folder Download (HTTP 413)
 
 ## Status
-- Plan state: **In Progress (planning complete, awaiting signoff)**
+- Plan state: **Completed (implemented & verified)**
 - Owner: Architect
 - Created: 2026-12-02
+- Completed: 2026-12-03
 - Branch at planning time: `UI-Organization-ETC-enhacements`
 
 ## Problem statement
