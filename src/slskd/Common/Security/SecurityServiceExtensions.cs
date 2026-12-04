@@ -6,6 +6,8 @@ namespace slskd.Common.Security;
 using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 /// <summary>
 /// Extension methods for registering security services.
@@ -31,7 +33,23 @@ public static class SecurityServiceExtensions
         // Core security services
         if (options.EnableNetworkGuard)
         {
-            services.TryAddSingleton<NetworkGuard>();
+            // Construct NetworkGuard from the bound SecurityOptions.NetworkGuard section so that the
+            // documented configuration keys (max_message_size, max_connections_per_ip, ...) actually take
+            // effect. Falls back to the NetworkGuard defaults when options are not registered.
+            services.TryAddSingleton<NetworkGuard>(serviceProvider =>
+            {
+                var logger = serviceProvider.GetRequiredService<ILogger<NetworkGuard>>();
+                var networkGuardOptions = serviceProvider.GetService<IOptions<SecurityOptions>>()?.Value?.NetworkGuard;
+
+                return new NetworkGuard(logger)
+                {
+                    MaxConnectionsPerIp = networkGuardOptions?.MaxConnectionsPerIp ?? 100,
+                    MaxGlobalConnections = networkGuardOptions?.MaxGlobalConnections ?? 100,
+                    MaxMessagesPerMinute = networkGuardOptions?.MaxMessagesPerMinute ?? 60,
+                    MaxMessageSize = networkGuardOptions?.MaxMessageSize ?? 65536,
+                    MaxPendingRequestsPerIp = networkGuardOptions?.MaxPendingRequestsPerIp ?? 10,
+                };
+            });
         }
 
         if (options.EnableViolationTracker)

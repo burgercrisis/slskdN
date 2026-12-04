@@ -254,7 +254,7 @@
 #  content_path: wwwroot
 #  enforce_security: false   # PR-01: when true, strict auth/CORS/startup checks; ModelState 400 when invalid
 #  allow_remote_no_auth: false  # remote no-auth also requires a matching CIDR below
-#  max_request_body_size: 10485760  # PR-09: Kestrel Limits.MaxRequestBodySize in bytes; default 10 MB
+#  max_request_body_size: 10485760  # PR-09: Kestrel Limits.MaxRequestBodySize in bytes; default 10 MB. Hard ceiling for the management API (/api), which is exempt from security.network_guard.max_message_size.
 #  logging: false
 #  authentication:
 #    disabled: false
@@ -437,7 +437,12 @@
 #    max_connections_per_ip: 10
 #    max_global_connections: 100
 #    max_messages_per_minute: 60
-#    max_message_size: 10485760  # 10 MB
+#    max_message_size: 65536  # 64 KB request-body cap for untrusted surfaces (mesh gateway, federation, overlay)
+#    # Path prefixes exempt from max_message_size. The authenticated management API (/api) is exempt by
+#    # default so large requests (e.g. enqueuing a download of a large folder) are accepted; those requests
+#    # remain bounded by web.max_request_body_size below. Untrusted surfaces are not listed and keep the cap.
+#    body_size_exempt_prefixes:
+#      - /api
 #  violation_tracker:
 #    enabled: true
 #    violations_before_auto_ban: 5

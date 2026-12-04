@@ -4,12 +4,15 @@
 namespace slskd.Common.Security;
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 /// <summary>
 /// ASP.NET Core middleware that applies security checks to all requests.
@@ -23,6 +26,14 @@ public sealed class SecurityMiddleware
     private readonly FingerprintDetection? _fingerprintDetection;
     private readonly ParanoidMode? _paranoidMode;
     private readonly ISecurityEventSink? _eventSink;
+    private readonly IReadOnlyList<string> _bodySizeExemptPrefixes;
+    private readonly string _urlBase;
+
+    /// <summary>
+    /// Default path prefixes exempt from the <see cref="NetworkGuard.MaxMessageSize"/> request-body cap.
+    /// The authenticated management API is exempt; untrusted surfaces keep the cap.
+    /// </summary>
+    private static readonly string[] DefaultBodySizeExemptPrefixes = { "/api" };
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SecurityMiddleware"/> class.
@@ -34,7 +45,9 @@ public sealed class SecurityMiddleware
         ViolationTracker? violationTracker = null,
         FingerprintDetection? fingerprintDetection = null,
         ParanoidMode? paranoidMode = null,
-        ISecurityEventSink? eventSink = null)
+        ISecurityEventSink? eventSink = null,
+        IEnumerable<string>? bodySizeExemptPrefixes = null,
+        string? urlBase = null)
     {
         _next = next;
         _logger = logger;
@@ -43,6 +56,9 @@ public sealed class SecurityMiddleware
         _fingerprintDetection = fingerprintDetection;
         _paranoidMode = paranoidMode;
         _eventSink = eventSink;
+
+        _bodySizeExemptPrefixes = NormalizePrefixes(bodySizeExemptPrefixes);
+        _urlBase = NormalizeUrlBase(urlBase);
 
         // Don't log constructor - it's called once per request and creates too much noise
         // Only log at TRACE level if needed for debugging
@@ -243,8 +259,12 @@ public sealed class SecurityMiddleware
 
             // Path traversal is already checked at the top of the method (always enabled)
 
-            // Check message/body size limits
-            if (context.Request.ContentLength > _networkGuard?.MaxMessageSize)
+            // Check message/body size limits.
+            // The authenticated management API (and any configured exempt prefix) is NOT subject to the
+            // NetworkGuard message-size cap: large but authenticated API bodies (for example a bulk
+            // download enqueue of a large folder) are instead bounded by Kestrel's Web.MaxRequestBodySize.
+            // Untrusted surfaces (mesh gateway /mesh/http, federation, overlay) are not exempt and keep the cap.
+            if (!IsBodySizeExempt(path) && context.Request.ContentLength > _networkGuard?.MaxMessageSize)
             {
                 _logger.LogWarning("Request body too large from {Ip}: {Size}", remoteIp, context.Request.ContentLength);
                 _violationTracker?.RecordIpViolation(remoteIp, ViolationType.InvalidMessage, "Body too large");
@@ -281,6 +301,99 @@ public sealed class SecurityMiddleware
                 _networkGuard.UnregisterConnection(remoteIp, connectionId);
             }
         }
+    }
+
+    /// <summary>
+    /// Normalize the configured body-size exempt prefixes into a stable, comparable form.
+    /// Empty/whitespace entries are dropped; each prefix is given a leading slash and no trailing slash.
+    /// Falls back to the default set when nothing usable is supplied.
+    /// </summary>
+    private static IReadOnlyList<string> NormalizePrefixes(IEnumerable<string>? prefixes)
+    {
+        if (prefixes == null)
+        {
+            return DefaultBodySizeExemptPrefixes;
+        }
+
+        var normalized = prefixes
+            .Where(prefix => !string.IsNullOrWhiteSpace(prefix))
+            .Select(prefix =>
+            {
+                var trimmed = prefix.Trim();
+                return trimmed.StartsWith('/') ? trimmed : "/" + trimmed;
+            })
+            .Select(prefix => prefix.TrimEnd('/'))
+            .Where(prefix => prefix.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return normalized.Length > 0 ? normalized : DefaultBodySizeExemptPrefixes;
+    }
+
+    /// <summary>
+    /// Normalize the configured URL base so it can be stripped from a request path.
+    /// </summary>
+    private static string NormalizeUrlBase(string? urlBase)
+    {
+        if (string.IsNullOrWhiteSpace(urlBase))
+        {
+            return "/";
+        }
+
+        var trimmed = urlBase.Trim();
+        return trimmed.StartsWith('/') ? trimmed : "/" + trimmed;
+    }
+
+    /// <summary>
+    /// Remove the configured URL base prefix from <paramref name="path"/> so that exempt-prefix
+    /// matching is independent of where the application is mounted (for example behind a reverse proxy).
+    /// </summary>
+    private string StripUrlBase(string path)
+    {
+        if (string.IsNullOrEmpty(path) || _urlBase == "/")
+        {
+            return path;
+        }
+
+        var baseWithoutTrailingSlash = _urlBase.TrimEnd('/');
+        if (baseWithoutTrailingSlash.Length == 0)
+        {
+            return path;
+        }
+
+        if (path.Equals(baseWithoutTrailingSlash, StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith(baseWithoutTrailingSlash + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            return path[baseWithoutTrailingSlash.Length..];
+        }
+
+        return path;
+    }
+
+    /// <summary>
+    /// Determine whether the request body-size cap should be skipped for <paramref name="path"/>.
+    /// Matching is segment-aware so that a prefix like <c>/api</c> matches <c>/api</c> and <c>/api/...</c>
+    /// but not an unrelated <c>/apix</c> path.
+    /// </summary>
+    private bool IsBodySizeExempt(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return false;
+        }
+
+        var relativePath = StripUrlBase(path);
+
+        foreach (var prefix in _bodySizeExemptPrefixes)
+        {
+            if (relativePath.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
+                relativePath.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -498,6 +611,11 @@ public static class SecurityMiddlewareExtensions
         var paranoidMode = serviceProvider.GetService<ParanoidMode>();
         var eventSink = serviceProvider.GetService<ISecurityEventSink>();
 
+        // Body-size cap exemptions and the configured URL base (used to strip the mount prefix when
+        // matching exempt path prefixes). Both are optional so the middleware still works in minimal hosts.
+        var bodySizeExemptPrefixes = serviceProvider.GetService<IOptions<SecurityOptions>>()?.Value?.NetworkGuard?.BodySizeExemptPrefixes;
+        var urlBase = serviceProvider.GetService<IOptionsMonitor<slskd.Options>>()?.CurrentValue?.Web?.UrlBase;
+
         // Create middleware instance directly - this ensures it's constructed and we can catch any exceptions
         // Use a factory pattern to create middleware per request
         return app.Use(async (context, next) =>
@@ -511,7 +629,9 @@ public static class SecurityMiddlewareExtensions
                     violationTracker,
                     fingerprintDetection,
                     paranoidMode,
-                    eventSink);
+                    eventSink,
+                    bodySizeExemptPrefixes,
+                    urlBase);
 
                 await middleware.InvokeAsync(context);
             }

@@ -136,6 +136,15 @@ public sealed class NetworkGuardOptions
     public int MaxMessageSize { get; set; } = 65536;
 
     /// <summary>
+    /// Gets or sets path prefixes that are exempt from the <see cref="MaxMessageSize"/> request-body cap.
+    /// The authenticated management API (<c>/api</c>) is exempt by default so that large but authenticated
+    /// bodies (for example a bulk download enqueue of a large folder) are accepted; those requests remain
+    /// bounded by Kestrel's <c>Web.MaxRequestBodySize</c>. Untrusted surfaces (mesh gateway, federation,
+    /// overlay) are not listed here and keep the cap.
+    /// </summary>
+    public List<string> BodySizeExemptPrefixes { get; set; } = new() { "/api" };
+
+    /// <summary>
     /// Gets or sets max pending requests per IP.
     /// </summary>
     [Range(1, 100)]

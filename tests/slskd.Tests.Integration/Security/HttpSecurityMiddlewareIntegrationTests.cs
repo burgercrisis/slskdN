@@ -162,6 +162,49 @@ public class HttpSecurityMiddlewareIntegrationTests : IClassFixture<SecurityTest
         Assert.DoesNotContain("<!DOCTYPE html>", content);
         Assert.DoesNotContain("<html", content);
     }
+
+    [Fact]
+    public async Task BodySize_ExemptApiPath_LargeBody_IsNotRejected()
+    {
+        // Arrange - a body well over the 64 KB NetworkGuard cap
+        var client = _factory.CreateClient();
+        var payload = new StringContent(new string('a', 200_000), System.Text.Encoding.UTF8, "application/json");
+
+        // Act
+        var response = await client.PostAsync("/api/v0/transfers/downloads/someuser", payload);
+
+        // Assert - the management API must not be rejected for size (bounded by Kestrel instead)
+        Assert.NotEqual(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BodySize_NonexemptPath_LargeBody_Returns413()
+    {
+        // Arrange - a body well over the 64 KB NetworkGuard cap on an untrusted surface
+        var client = _factory.CreateClient();
+        var payload = new StringContent(new string('a', 200_000), System.Text.Encoding.UTF8, "application/json");
+
+        // Act
+        var response = await client.PostAsync("/mesh/http/ingest", payload);
+
+        // Assert - untrusted surfaces keep the cap
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BodySize_ExemptApiPath_TraversalSequence_Returns400()
+    {
+        // Arrange
+        var client = _factory.CreateClient();
+        var payload = new StringContent(new string('a', 200_000), System.Text.Encoding.UTF8, "application/json");
+
+        // Act - traversal must be rejected regardless of the body-size exemption
+        var response = await client.PostAsync("/api/..%2F..%2Fetc%2Fpasswd", payload);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }
 
 /// <summary>
@@ -200,6 +243,10 @@ public class SecurityTestWebApplicationFactory : IDisposable
                 webBuilder.ConfigureServices((context, services) =>
                 {
                     services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
+                    // TestServer leaves Connection.RemoteIpAddress null; Kestrel always sets it. Provide one
+                    // so the security middleware exercises the same code path as production (it short-circuits
+                    // when the remote IP is null, which would otherwise skip the body-size cap entirely).
+                    services.AddSingleton<IStartupFilter>(new RemoteIpStartupFilter());
                     services.AddSlskdnSecurity(context.Configuration);
                     services.AddRouting();
                 });
@@ -213,6 +260,8 @@ public class SecurityTestWebApplicationFactory : IDisposable
                         endpoints.MapGet("/api/v0/session", () => new { authenticated = true });
                         endpoints.MapGet("/api/v0/transfers/downloads/{username}", () => "OK");
                         endpoints.MapGet("/api/v0/users/groups", () => "OK");
+                        endpoints.MapPost("/api/v0/transfers/downloads/{username}", () => Microsoft.AspNetCore.Http.Results.Created("/api/v0/transfers/downloads/someuser", new { ok = true }));
+                        endpoints.MapPost("/mesh/http/ingest", () => "OK");
                     });
                 });
             });
@@ -229,4 +278,23 @@ public class SecurityTestWebApplicationFactory : IDisposable
         _server?.Dispose();
         _host?.Dispose();
     }
+}
+
+/// <summary>
+/// Prepends a middleware that assigns a loopback remote IP (Kestrel does this in production) so the
+/// security middleware does not short-circuit its body-size checks when the TestServer leaves it null.
+/// </summary>
+internal sealed class RemoteIpStartupFilter : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+        => app =>
+        {
+            app.Use(async (context, nextMiddleware) =>
+            {
+                context.Connection.RemoteIpAddress ??= IPAddress.Loopback;
+                await nextMiddleware();
+            });
+
+            next(app);
+        };
 }
