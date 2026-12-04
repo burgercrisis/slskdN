@@ -1,4 +1,86 @@
 import api from './api';
+import { v4 as uuidv4 } from 'uuid';
+
+/**
+ * Maximum serialized size (bytes) of a single download-enqueue request body.
+ * Kept well under the server's 64 KB NetworkGuard cap (and far under Kestrel's 10 MB
+ * ceiling) so a large folder selection is split into safe, sequential batches.
+ */
+export const DOWNLOAD_BATCH_MAX_BYTES = 48 * 1024;
+
+const serializedByteLength = (value) => {
+  const json = JSON.stringify(value);
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(json).length;
+  }
+  // Fallback for environments without TextEncoder (ASCII approximation).
+  return json.length;
+};
+
+// Byte length of the structural characters that JSON.stringify adds around an
+// array's elements: '[' + ']' plus one ',' between each element.
+const arrayOverheadBytes = (count) => count + 1;
+
+/**
+ * Split a list of download files into batches whose serialized JSON body stays under
+ * `maxBytes`. A single file larger than the threshold becomes its own batch. Returns the
+ * original list wrapped in a single batch when it already fits (or is empty).
+ *
+ * Runs in O(n): each file is serialized once, then accumulated greedily using exact
+ * JSON array sizing (elements joined by ',' and wrapped in '[]'), so a batch's real
+ * serialized length never exceeds `maxBytes`.
+ * @param {Array} files
+ * @param {number} [maxBytes]
+ * @returns {Array<Array>}
+ */
+export const splitFilesIntoBatches = (files, maxBytes = DOWNLOAD_BATCH_MAX_BYTES) => {
+  const list = Array.isArray(files) ? files : [];
+  if (list.length === 0) {
+    return [list];
+  }
+
+  // Serialize each file exactly once (O(n) total).
+  const fileBytes = list.map(serializedByteLength);
+  const totalBytes = fileBytes.reduce((sum, size) => sum + size, 0) + arrayOverheadBytes(list.length);
+  if (totalBytes <= maxBytes) {
+    return [list];
+  }
+
+  const batches = [];
+  let current = [];
+  let currentBytes = 2; // '[' + ']'
+  for (let i = 0; i < list.length; i += 1) {
+    const addition = fileBytes[i] + (current.length > 0 ? 1 : 0); // + ',' separator
+    if (current.length > 0 && currentBytes + addition > maxBytes) {
+      batches.push(current);
+      current = [list[i]];
+      currentBytes = 2 + fileBytes[i];
+    } else {
+      current.push(list[i]);
+      currentBytes += addition;
+    }
+  }
+
+  if (current.length > 0) {
+    batches.push(current);
+  }
+
+  return batches;
+};
+
+const aggregateDownloadErrors = (errors) => {
+  // Preserve the axios error shape (error.response.status/statusText) so the existing
+  // Response.jsx error rendering keeps working, while exposing every batch failure.
+  const first = errors[0];
+  if (first && typeof first === 'object') {
+    first.batchErrors = errors;
+    return first;
+  }
+
+  const aggregate = new Error('Download failed');
+  aggregate.batchErrors = errors;
+  return aggregate;
+};
 
 export const getAll = async ({ direction, includeCompleted = true }) => {
   const params = includeCompleted ? '' : '?includeCompleted=false';
@@ -130,14 +212,39 @@ export const setAcceleratedMode = async ({ enabled }) => {
   return response.data;
 };
 
-export const download = ({ username, files = [], destination }) => {
+export const download = async ({ username, files = [], destination }) => {
   const parameters = destination
     ? `?destination=${encodeURIComponent(destination)}`
     : '';
-  return api.post(
-    `/transfers/downloads/${encodeURIComponent(username)}${parameters}`,
-    files,
-  );
+  const url = `/transfers/downloads/${encodeURIComponent(username)}${parameters}`;
+  const list = Array.isArray(files) ? files : [];
+  const batches = splitFilesIntoBatches(list);
+
+  // Small selection: single POST, unchanged behavior (no batch id injected).
+  if (batches.length <= 1) {
+    return api.post(url, list);
+  }
+
+  // Large selection: one shared BatchId across sequential, size-bounded requests.
+  const batchId = uuidv4();
+  const errors = [];
+  let lastResponse;
+
+  for (const batch of batches) {
+    const payload = batch.map((file) => ({ ...file, batchId }));
+    try {
+      // Await each request before the next so the server's per-request limiter cannot 429 on overlap.
+      lastResponse = await api.post(url, payload);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+
+  if (errors.length > 0) {
+    throw aggregateDownloadErrors(errors);
+  }
+
+  return lastResponse;
 };
 
 export const cancel = ({
