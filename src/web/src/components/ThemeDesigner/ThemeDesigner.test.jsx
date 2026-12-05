@@ -27,6 +27,7 @@ describe('ThemeDesigner', () => {
     renderDesigner();
     expect(await screen.findByText('Custom theme designer')).toBeInTheDocument();
     expect(screen.getByTestId('theme-designer-rule')).toBeInTheDocument();
+    expect(document.querySelector('.theme-designer-inner-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('theme-designer-contrast-summary')).toHaveTextContent(
       /pass WCAG AA/u,
     );

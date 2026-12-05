@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getPosition, maxSatForSpace, toHexForSpace, CENTER, INNER_DIAL_RADIUS, OUTER_RADIUS, WHEEL_SIZE, WHEEL_THICKNESS } from '../../lib/color';
+import { getPosition, hslToRgb, maxSatForSpace, okLchToRgb, toHexForSpace, CENTER, INNER_DIAL_RADIUS, OUTER_RADIUS, WHEEL_SIZE, WHEEL_THICKNESS } from '../../lib/color';
 import { interfaceText } from '../../lib/interfaceLocale';
 import './ThemeDesigner.css';
 
@@ -16,19 +16,57 @@ const buildWheelBackground = (colorSpace, lightness) => {
 };
 
 /**
- * Inner-dial background. The dial controls two axes, so the background shows
- * both instead of a flat disc:
- * - vertical: a lightness ramp (top = light, bottom = dark) at the current
- *   hue/saturation, so dragging up/down visibly lightens/darkens the base;
- * - horizontal: a white overlay strongest on the right, hinting that dragging
- *   right increases the contrast/range.
+ * Inner-dial field. The dial controls two axes, so the background shows both:
+ * - vertical: absolute lightness (top = light, bottom = dark);
+ * - horizontal: contrast. At low contrast (left) the lightness range is
+ *   compressed toward the base colour, so the column is nearly flat; at high
+ *   contrast (right) the full light-to-dark range shows. The handle always sits
+ *   on the base colour because the range is centred on the base lightness.
+ *
+ * Rendered to a small canvas (scaled up by CSS) so the bilinear field is cheap
+ * to repaint during a drag.
  */
-const buildInnerDialBackground = (colorSpace, baseColor) => {
+const INNER_DIAL_RES = 100;
+
+const paintInnerDial = (canvas, colorSpace, baseColor) => {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const res = INNER_DIAL_RES;
+  if (canvas.width !== res || canvas.height !== res) {
+    canvas.width = res;
+    canvas.height = res;
+  }
+
+  const image = ctx.createImageData(res, res);
+  const data = image.data;
   const maxSat = maxSatForSpace(colorSpace);
-  const s = clamp(baseColor.s, 0, maxSat);
-  const light = `hsl(${baseColor.h}, ${s}%, 92%)`;
-  const dark = `hsl(${baseColor.h}, ${s}%, 8%)`;
-  return `linear-gradient(to right, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 55%), linear-gradient(to bottom, ${light}, ${dark})`;
+  const sat = clamp(baseColor.s, 0, maxSat);
+  const hue = baseColor.h;
+  const baseL = clamp(baseColor.l, 0, 100);
+  const isOk = colorSpace === 'OkLCh';
+  const denom = res - 1;
+
+  let offset = 0;
+  for (let y = 0; y < res; y += 1) {
+    // Absolute lightness at this row (top = 100, bottom = 0).
+    const rowLightness = (1 - y / denom) * 100;
+    for (let x = 0; x < res; x += 1) {
+      // Contrast at this column (left = 0, right = 1).
+      const c = x / denom;
+      // Compress the lightness range toward the base as contrast decreases.
+      const l = baseL + (rowLightness - baseL) * c;
+      const rgb = isOk ? okLchToRgb(l, sat, hue) : hslToRgb(hue, sat, l);
+      data[offset] = rgb.r;
+      data[offset + 1] = rgb.g;
+      data[offset + 2] = rgb.b;
+      data[offset + 3] = 255;
+      offset += 4;
+    }
+  }
+
+  ctx.putImageData(image, 0, 0);
 };
 
 /**
@@ -114,15 +152,17 @@ const ColorWheel = ({
     setActiveDrag(type);
   };
 
+  const innerCanvasRef = useRef(null);
+
   const wheelBackground = useMemo(
     () => buildWheelBackground(colorSpace, baseColor.l),
     [colorSpace, baseColor.l],
   );
 
-  const innerBackground = useMemo(
-    () => buildInnerDialBackground(colorSpace, baseColor),
-    [colorSpace, baseColor],
-  );
+  // Repaint the two-axis inner dial whenever the base colour or space changes.
+  useEffect(() => {
+    paintInnerDial(innerCanvasRef.current, colorSpace, baseColor);
+  }, [colorSpace, baseColor]);
 
   const mainPos = getPosition(baseColor.h, baseColor.s, maxSat);
   const innerHandlePos = useMemo(() => {
@@ -244,11 +284,15 @@ const ColorWheel = ({
           onMouseDown={startDrag('inner')}
           onTouchStart={startDrag('inner')}
           style={{
-            background: innerBackground,
             height: INNER_DIAL_RADIUS * 2,
             width: INNER_DIAL_RADIUS * 2,
           }}
         >
+          <canvas
+            aria-hidden="true"
+            className="theme-designer-inner-canvas"
+            ref={innerCanvasRef}
+          />
           <div className="theme-designer-inner-clip">
             <span
               className="theme-designer-inner-crosshair theme-designer-inner-crosshair-v"

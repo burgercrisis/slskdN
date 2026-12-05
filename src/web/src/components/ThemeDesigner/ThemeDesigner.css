@@ -96,6 +96,15 @@
   pointer-events: none;
 }
 
+.theme-designer-inner-canvas {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
 .theme-designer-inner-crosshair {
   position: absolute;
   background: rgba(255, 255, 255, 0.55);
