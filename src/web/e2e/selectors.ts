@@ -150,4 +150,12 @@ systemTabShares: 'system-tab-shares',
 
   systemSharesTable: 'system-shares-table',
   uploadsRoot: 'uploads-root',
+
+  // Theme designer
+  themeMenu: 'theme-menu',
+  themeCustomEntry: 'theme-custom-entry',
+  themeDesignerModal: 'theme-designer-modal',
+  themeDesignerAngle: 'theme-designer-angle',
+  themeDesignerSave: 'theme-designer-save',
+  themeDesignerContrastSummary: 'theme-designer-contrast-summary',
 } as const;

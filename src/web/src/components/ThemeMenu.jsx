@@ -12,6 +12,7 @@ const THEME_OPTIONS = [
 
 const ThemeMenu = ({
   closeThemeMenu,
+  onOpenDesigner,
   onSetPalette,
   onSetTheme,
   openThemeMenu,
@@ -118,6 +119,24 @@ const ThemeMenu = ({
               );
             })}
           </div>
+          <Menu.Item
+            aria-label={interfaceText("Design a custom color theme for the dark theme.")}
+            data-testid="theme-custom-entry"
+            onClick={onOpenDesigner}
+            title={interfaceText("Design a custom color theme for the dark theme.")}
+            style={{ fontSize: '0.8rem' }}
+            {...interfaceTextProps("Design a custom color theme for the dark theme.")}>
+            <Icon name="paint brush" />
+            <LocalizedText source={"Custom…"} />
+            {palette === 'custom' && (
+              <Icon
+                aria-label={interfaceText("Custom theme passes WCAG AA contrast.")}
+                className="theme-menu-contrast-badge"
+                name="check circle"
+                title={interfaceText("Custom theme passes WCAG AA contrast.")}
+              />
+            )}
+          </Menu.Item>
           {palette && (
             <Popup
               content={interfaceText("Restore the default colors for the dark theme.")}

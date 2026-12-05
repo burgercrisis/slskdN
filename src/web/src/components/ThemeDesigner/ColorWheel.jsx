@@ -1,0 +1,245 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getPosition, maxSatForSpace, toHexForSpace, CENTER, INNER_DIAL_RADIUS, OUTER_RADIUS, WHEEL_SIZE, WHEEL_THICKNESS } from '../../lib/color';
+import { interfaceText } from '../../lib/interfaceLocale';
+import './ThemeDesigner.css';
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+const buildWheelBackground = (colorSpace, lightness) => {
+  const maxSat = maxSatForSpace(colorSpace);
+  const step = colorSpace === 'OkLCh' ? 5 : 10;
+  const stops = [];
+  for (let h = 0; h <= 360; h += step) {
+    stops.push(`${toHexForSpace(colorSpace, h, maxSat, lightness)} ${h}deg`);
+  }
+  return `conic-gradient(${stops.join(', ')})`;
+};
+
+const buildCenterGradient = (colorSpace, lightness) => {
+  const centerHex = toHexForSpace(colorSpace, 0, 0, lightness);
+  return `radial-gradient(circle, ${centerHex} ${INNER_DIAL_RADIUS}px, transparent ${OUTER_RADIUS}px)`;
+};
+
+/**
+ * Native colour-wheel device: conic hue/saturation ring + inner lightness/contrast
+ * dial + SVG harmony handles. Pointer, touch and keyboard accessible.
+ */
+const ColorWheel = ({
+  baseColor,
+  paletteGroups,
+  onChange,
+  contrast,
+  onContrastChange,
+  colorSpace = 'HSL',
+}) => {
+  const containerRef = useRef(null);
+  const [activeDrag, setActiveDrag] = useState(null);
+  const maxSat = maxSatForSpace(colorSpace);
+
+  const handleInteraction = useCallback((clientX, clientY) => {
+    if (!containerRef.current || !activeDrag) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const x = clientX - (rect.left + rect.width / 2);
+    const y = clientY - (rect.top + rect.height / 2);
+
+    if (activeDrag === 'main') {
+      let angle = (Math.atan2(y, x) * 180) / Math.PI + 90;
+      if (angle < 0) angle += 360;
+      const dist = Math.sqrt(x * x + y * y);
+      const clampedDist = clamp(dist, INNER_DIAL_RADIUS, OUTER_RADIUS);
+      const ratio = (clampedDist - INNER_DIAL_RADIUS) / WHEEL_THICKNESS;
+      const s = ratio * maxSat;
+      onChange({ ...baseColor, h: Math.round(angle * 100) / 100, s: Math.round(s * 100) / 100 });
+    } else if (activeDrag === 'inner') {
+      const maxR = INNER_DIAL_RADIUS - 5;
+      const dist = Math.sqrt(x * x + y * y);
+      let effectiveX = x;
+      let effectiveY = y;
+      if (dist > maxR) {
+        const ratio = maxR / dist;
+        effectiveX = x * ratio;
+        effectiveY = y * ratio;
+      }
+      const newContrast = ((effectiveX / maxR) + 1) / 2 * 100;
+      const newLightness = (1 - ((effectiveY / maxR) + 1) / 2) * 100;
+      onContrastChange(Math.round(clamp(newContrast, 0, 100) * 100) / 100);
+      onChange({ ...baseColor, l: Math.round(clamp(newLightness, 0, 100) * 100) / 100 });
+    }
+  }, [activeDrag, baseColor, maxSat, onChange, onContrastChange]);
+
+  useEffect(() => {
+    if (!activeDrag) return undefined;
+    const onMove = (event) => {
+      const point = event.touches ? event.touches[0] : event;
+      if (!point) return;
+      handleInteraction(point.clientX, point.clientY);
+    };
+    const onUp = () => setActiveDrag(null);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onUp);
+    };
+  }, [activeDrag, handleInteraction]);
+
+  const startDrag = (type) => (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setActiveDrag(type);
+  };
+
+  const wheelBackground = useMemo(
+    () => buildWheelBackground(colorSpace, baseColor.l),
+    [colorSpace, baseColor.l],
+  );
+
+  const centerGradient = useMemo(
+    () => buildCenterGradient(colorSpace, baseColor.l),
+    [colorSpace, baseColor.l],
+  );
+
+  const mainPos = getPosition(baseColor.h, baseColor.s, maxSat);
+  const innerHandlePos = useMemo(() => {
+    const r = INNER_DIAL_RADIUS - 5;
+    const x = ((contrast / 100) * 2 - 1) * r;
+    const y = ((1 - baseColor.l / 100) * 2 - 1) * r;
+    return { x: CENTER + x, y: CENTER + y };
+  }, [contrast, baseColor.l]);
+
+  const harmonyPoints = paletteGroups
+    .map((group) => {
+      const h = group.base.coords?.h ?? group.base.hsl.h;
+      const s = group.base.coords?.c ?? group.base.hsl.s;
+      const pos = getPosition(h, s, maxSat);
+      return pos;
+    });
+
+  const handleKeyDown = (event) => {
+    const step = event.shiftKey ? 10 : 2;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      onChange({ ...baseColor, h: (baseColor.h - step + 360) % 360 });
+    } else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      onChange({ ...baseColor, h: (baseColor.h + step) % 360 });
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      onChange({ ...baseColor, l: clamp(baseColor.l + step, 0, 100) });
+    } else if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      onChange({ ...baseColor, l: clamp(baseColor.l - step, 0, 100) });
+    }
+  };
+
+  return (
+    <div className="theme-designer-wheel-wrap">
+      <div
+        aria-label={interfaceText("Colour wheel. Use arrow keys to adjust hue, plus and minus to adjust lightness.")}
+        aria-valuemax={360}
+        aria-valuemin={0}
+        aria-valuenow={Math.round(baseColor.h)}
+        aria-valuetext={interfaceText("Hue {h} degrees, saturation {s}, lightness {l}.", {
+          h: Math.round(baseColor.h),
+          l: Math.round(baseColor.l),
+          s: Math.round(baseColor.s),
+        })}
+        className="theme-designer-wheel"
+        onKeyDown={handleKeyDown}
+        ref={containerRef}
+        role="slider"
+        style={{ height: WHEEL_SIZE, width: WHEEL_SIZE }}
+        tabIndex={0}
+      >
+        <svg
+          className="theme-designer-wheel-svg"
+          height={WHEEL_SIZE}
+          width={WHEEL_SIZE}
+        >
+          {harmonyPoints.length >= 2 && (
+            <polygon
+              fill="rgba(255,255,255,0.05)"
+              points={harmonyPoints.map((pos) => `${pos.x},${pos.y}`).join(' ')}
+              stroke="rgba(255,255,255,0.4)"
+              strokeLinejoin="round"
+              strokeWidth="1.5"
+            />
+          )}
+          {harmonyPoints.length > 0 && (
+            <line
+              stroke="rgba(255,255,255,0.15)"
+              strokeDasharray="4 2"
+              x1={CENTER}
+              x2={mainPos.x}
+              y1={CENTER}
+              y2={mainPos.y}
+            />
+          )}
+        </svg>
+
+        <div
+          className="theme-designer-wheel-ring"
+          onMouseDown={startDrag('main')}
+          onTouchStart={startDrag('main')}
+          style={{
+            background: wheelBackground,
+            maskImage: `radial-gradient(transparent ${INNER_DIAL_RADIUS}px, black ${INNER_DIAL_RADIUS + 1}px)`,
+            WebkitMaskImage: `radial-gradient(transparent ${INNER_DIAL_RADIUS}px, black ${INNER_DIAL_RADIUS + 1}px)`,
+          }}
+        >
+          <div
+            className="theme-designer-wheel-center"
+            style={{ background: centerGradient }}
+          />
+        </div>
+
+        {paletteGroups.map((group, index) => {
+          if (group.base.isBase) return null;
+          const h = group.base.coords?.h ?? group.base.hsl.h;
+          const s = group.base.coords?.c ?? group.base.hsl.s;
+          const pos = getPosition(h, s, maxSat);
+          return (
+            <span
+              className="theme-designer-harmony-dot"
+              key={`harmony-${index}`}
+              style={{
+                backgroundColor: group.base.hex,
+                left: pos.x,
+                top: pos.y,
+              }}
+            />
+          );
+        })}
+
+        <span
+          className="theme-designer-handle theme-designer-handle-main"
+          onMouseDown={startDrag('main')}
+          onTouchStart={startDrag('main')}
+          style={{ backgroundColor: toHexForSpace(colorSpace, baseColor.h, baseColor.s, baseColor.l), left: mainPos.x, top: mainPos.y }}
+        />
+
+        <div
+          className="theme-designer-inner-dial"
+          onMouseDown={startDrag('inner')}
+          onTouchStart={startDrag('inner')}
+          style={{
+            background: centerGradient,
+            height: INNER_DIAL_RADIUS * 2,
+            width: INNER_DIAL_RADIUS * 2,
+          }}
+        >
+          <span
+            className="theme-designer-handle theme-designer-handle-inner"
+            style={{ left: innerHandlePos.x - CENTER + INNER_DIAL_RADIUS, top: innerHandlePos.y - CENTER + INNER_DIAL_RADIUS }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ColorWheel;

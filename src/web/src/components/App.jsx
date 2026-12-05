@@ -1,6 +1,7 @@
 import LocalizedText from "./Shared/LocalizedText";
 import { interfaceText, interfaceTextProps, useInterfaceLanguage } from "../lib/interfaceLocale";
-import { THEME_PALETTES, applyPalette } from '../lib/themes';
+import { THEME_PALETTES, applyPalette, applyCustomTheme } from '../lib/themes';
+import { CUSTOM_THEME_STORAGE_KEY, validateCustomTheme } from '../lib/theme/customTheme';
 import 'react-toastify/dist/ReactToastify.css';
 import './App.css';
 import * as chat from '../lib/chat';
@@ -30,6 +31,7 @@ import ErrorSegment from './Shared/ErrorSegment';
 import Footer from './Shared/Footer';
 import { PinnedPanelsProvider } from '../lib/pinnedPanels';
 import ThemeMenu from './ThemeMenu';
+import ThemeDesigner from './ThemeDesigner/ThemeDesigner';
 import React, { Component, Suspense } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
@@ -58,7 +60,26 @@ const getSemanticTheme = (theme) => (theme === 'light' ? 'light' : 'dark');
 const getSavedPalette = () => {
   const saved = getLocalStorageItem('slskdn-palette');
   if (!saved) return null;
+  if (saved === 'custom') return 'custom';
   return THEME_PALETTES.some((p) => p.id === saved) ? saved : null;
+};
+
+const getSavedCustomTheme = () => {
+  const saved = getLocalStorageItem(CUSTOM_THEME_STORAGE_KEY);
+  if (!saved) return null;
+  try {
+    return validateCustomTheme(JSON.parse(saved));
+  } catch {
+    return null;
+  }
+};
+
+const getInitialThemeState = () => {
+  const customTheme = getSavedCustomTheme();
+  const savedPalette = getSavedPalette();
+  // A saved "custom" palette with no valid custom config falls back to defaults.
+  const palette = savedPalette === 'custom' && !customTheme ? null : savedPalette;
+  return { palette, customTheme };
 };
 
 const normalizeRoomActivity = (value) => {
@@ -116,8 +137,9 @@ const initialState = {
     rooms: false,
   },
   retriesExhausted: false,
-  palette: getSavedPalette(),
+  ...getInitialThemeState(),
   themeMenuOpen: false,
+  designerOpen: false,
 };
 
 class App extends Component {
@@ -431,10 +453,14 @@ class App extends Component {
       theme: nextTheme,
       themeMenuOpen: false,
     }, () => {
-      if (nextSemantic !== 'light' && this.state.palette) {
+      if (nextSemantic === 'light') {
+        applyPalette('light', null);
+      } else if (this.state.palette === 'custom' && this.state.customTheme) {
+        applyCustomTheme(this.state.customTheme);
+      } else if (this.state.palette) {
         applyPalette('dark', this.state.palette);
       } else {
-        applyPalette(nextSemantic, null);
+        applyPalette('dark', null);
       }
     });
   };
@@ -443,10 +469,73 @@ class App extends Component {
     const nextPalette = paletteId || null;
     setLocalStorageItem('slskdn-palette', nextPalette);
     const semanticTheme = getSemanticTheme(this.state.theme);
+    // Resetting (null) clears any saved custom theme and reverts to CSS defaults.
+    if (!nextPalette) {
+      setLocalStorageItem(CUSTOM_THEME_STORAGE_KEY, null);
+      this.setState({ palette: null, customTheme: null, themeMenuOpen: false });
+      if (semanticTheme !== 'light') applyPalette(semanticTheme, null);
+      return;
+    }
     if (semanticTheme !== 'light') {
-      applyPalette(semanticTheme, nextPalette);
+      if (nextPalette === 'custom' && this.state.customTheme) {
+        applyCustomTheme(this.state.customTheme);
+      } else {
+        applyPalette(semanticTheme, nextPalette === 'custom' ? null : nextPalette);
+      }
     }
     this.setState({ palette: nextPalette, themeMenuOpen: false });
+  };
+
+  setCustomTheme = (config) => {
+    const nextConfig = config ? validateCustomTheme(config) : null;
+    if (nextConfig) {
+      setLocalStorageItem(CUSTOM_THEME_STORAGE_KEY, JSON.stringify(nextConfig));
+    } else {
+      setLocalStorageItem(CUSTOM_THEME_STORAGE_KEY, null);
+    }
+    setLocalStorageItem('slskdn-palette', nextConfig ? 'custom' : null);
+    const semanticTheme = getSemanticTheme(this.state.theme);
+    if (semanticTheme !== 'light') {
+      if (nextConfig) applyCustomTheme(nextConfig);
+      else applyPalette(semanticTheme, null);
+    }
+    this.setState({
+      customTheme: nextConfig,
+      palette: nextConfig ? 'custom' : null,
+      designerOpen: false,
+      themeMenuOpen: false,
+    });
+  };
+
+  openDesigner = () => {
+    this.setState({ designerOpen: true, themeMenuOpen: false });
+  };
+
+  closeDesigner = () => {
+    this.setState({ designerOpen: false });
+  };
+
+  previewCustomTheme = (overrides) => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (overrides) {
+      for (const [prop, value] of Object.entries(overrides)) {
+        root.style.setProperty(prop, value);
+      }
+      root.dataset.slskdnPalette = 'custom';
+    } else {
+      // Restore the previously committed theme (custom or built-in palette).
+      const semanticTheme = getSemanticTheme(this.state.theme);
+      if (semanticTheme === 'light') {
+        applyPalette('light', null);
+      } else if (this.state.palette === 'custom' && this.state.customTheme) {
+        applyCustomTheme(this.state.customTheme);
+      } else if (this.state.palette) {
+        applyPalette('dark', this.state.palette);
+      } else {
+        applyPalette('dark', null);
+      }
+    }
   };
 
   openThemeMenu = () => {
@@ -502,7 +591,9 @@ class App extends Component {
       retriesExhausted,
       theme = normalizeTheme(this.getSavedTheme() || 'slskdn'),
       palette,
+      customTheme,
       themeMenuOpen,
+      designerOpen,
     } = this.state;
     const semanticTheme = getSemanticTheme(theme);
     const {
@@ -583,11 +674,17 @@ class App extends Component {
 
     // Apply palette override if one is saved and we're in a dark variant
     // (light mode uses Semantic UI defaults and all CSS var references are
-    // scoped under :root.dark selectors; palette vars have no effect there)
-    if (palette && semanticTheme !== 'light') {
-      applyPalette('dark', palette);
-    } else {
-      applyPalette(semanticTheme, null);
+    // scoped under :root.dark selectors; palette vars have no effect there).
+    // While the designer is open it owns the live preview, so skip re-applying
+    // the committed theme here (otherwise background re-renders clobber it).
+    if (!designerOpen) {
+      if (semanticTheme !== 'light' && palette === 'custom' && customTheme) {
+        applyCustomTheme(customTheme);
+      } else if (palette && palette !== 'custom' && semanticTheme !== 'light') {
+        applyPalette('dark', palette);
+      } else {
+        applyPalette(semanticTheme, null);
+      }
     }
 
     return (
@@ -641,6 +738,7 @@ class App extends Component {
               />
               <ThemeMenu
                 closeThemeMenu={this.closeThemeMenu}
+                onOpenDesigner={this.openDesigner}
                 onSetPalette={this.setPalette}
                 onSetTheme={this.setTheme}
                 openThemeMenu={this.openThemeMenu}
@@ -737,6 +835,13 @@ class App extends Component {
           pauseOnHover
           position="bottom-center"
           rtl={false}
+        />
+        <ThemeDesigner
+          initialConfig={customTheme}
+          onClose={this.closeDesigner}
+          onPreview={this.previewCustomTheme}
+          onSave={this.setCustomTheme}
+          open={designerOpen}
         />
         <Footer />
       </>

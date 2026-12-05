@@ -9,6 +9,12 @@
  * active the existing :root.dark CSS takes over.
  */
 
+import { buildCustomTheme } from './theme/customTheme';
+
+/** Cache of the last applied custom theme (avoids recomputing the WCAG guard). */
+let cachedCustomConfig = null;
+let cachedCustomOverrides = null;
+
 /* ------------------------------------------------------------------ */
 /*  Tailwind-style colour scales (RGB space-separated triples)         */
 /* ------------------------------------------------------------------ */
@@ -322,6 +328,17 @@ const MANAGED_PROPS = [
 ];
 
 /**
+ * Remove every palette-managed CSS custom property and clear the palette marker.
+ * @param {HTMLElement} root
+ */
+const clearManagedProps = (root) => {
+  for (const prop of MANAGED_PROPS) {
+    root.style.removeProperty(prop);
+  }
+  delete root.dataset.slskdnPalette;
+};
+
+/**
  * Apply a palette (and mode) to the document so CSS custom properties
  * are available immediately.  Pass `null` for `paletteId` to clear
  * palette overrides and revert to the CSS default theme.
@@ -335,21 +352,14 @@ export const applyPalette = (mode, paletteId) => {
   const root = document.documentElement;
 
   if (!paletteId) {
-    // Clear palette overrides – let CSS defaults take over
-    for (const prop of MANAGED_PROPS) {
-      root.style.removeProperty(prop);
-    }
-    delete root.dataset.slskdnPalette;
+    clearManagedProps(root);
     return;
   }
 
   const t = getThemeTokens(mode, paletteId);
   if (!t) {
     // Unknown palette, clear like null
-    for (const prop of MANAGED_PROPS) {
-      root.style.removeProperty(prop);
-    }
-    delete root.dataset.slskdnPalette;
+    clearManagedProps(root);
     return;
   }
 
@@ -359,4 +369,39 @@ export const applyPalette = (mode, paletteId) => {
   }
 
   root.dataset.slskdnPalette = t.activePaletteId;
+};
+
+/**
+ * Apply a user-authored custom theme (from the theme designer) to the document.
+ *
+ * The config is run through the WCAG contrast guard before the CSS custom
+ * properties are written, so a generated theme can never ship failing AA.
+ * Pass `null`/invalid to clear overrides and revert to the CSS default theme.
+ *
+ * @param {import('./theme/customTheme').CustomThemeConfig|null} config
+ */
+export const applyCustomTheme = (config) => {
+  if (typeof document === 'undefined') return;
+
+  const root = document.documentElement;
+
+  if (!config || typeof config !== 'object') {
+    cachedCustomConfig = null;
+    cachedCustomOverrides = null;
+    clearManagedProps(root);
+    return;
+  }
+
+  // Reuse the computed overrides when the same config object is re-applied
+  // (App re-renders frequently; the WCAG guard is comparatively expensive).
+  if (config !== cachedCustomConfig) {
+    cachedCustomConfig = config;
+    cachedCustomOverrides = buildCustomTheme(config).overrides;
+  }
+
+  for (const [prop, value] of Object.entries(cachedCustomOverrides)) {
+    root.style.setProperty(prop, value);
+  }
+
+  root.dataset.slskdnPalette = 'custom';
 };
