@@ -15,9 +15,20 @@ const buildWheelBackground = (colorSpace, lightness) => {
   return `conic-gradient(${stops.join(', ')})`;
 };
 
-const buildCenterGradient = (colorSpace, lightness) => {
-  const centerHex = toHexForSpace(colorSpace, 0, 0, lightness);
-  return `radial-gradient(circle, ${centerHex} ${INNER_DIAL_RADIUS}px, transparent ${OUTER_RADIUS}px)`;
+/**
+ * Inner-dial background. The dial controls two axes, so the background shows
+ * both instead of a flat disc:
+ * - vertical: a lightness ramp (top = light, bottom = dark) at the current
+ *   hue/saturation, so dragging up/down visibly lightens/darkens the base;
+ * - horizontal: a white overlay strongest on the right, hinting that dragging
+ *   right increases the contrast/range.
+ */
+const buildInnerDialBackground = (colorSpace, baseColor) => {
+  const maxSat = maxSatForSpace(colorSpace);
+  const s = clamp(baseColor.s, 0, maxSat);
+  const light = `hsl(${baseColor.h}, ${s}%, 92%)`;
+  const dark = `hsl(${baseColor.h}, ${s}%, 8%)`;
+  return `linear-gradient(to right, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 55%), linear-gradient(to bottom, ${light}, ${dark})`;
 };
 
 /**
@@ -98,9 +109,9 @@ const ColorWheel = ({
     [colorSpace, baseColor.l],
   );
 
-  const centerGradient = useMemo(
-    () => buildCenterGradient(colorSpace, baseColor.l),
-    [colorSpace, baseColor.l],
+  const innerBackground = useMemo(
+    () => buildInnerDialBackground(colorSpace, baseColor),
+    [colorSpace, baseColor],
   );
 
   const mainPos = getPosition(baseColor.h, baseColor.s, maxSat);
@@ -190,12 +201,7 @@ const ColorWheel = ({
             maskImage: `radial-gradient(transparent ${INNER_DIAL_RADIUS}px, black ${INNER_DIAL_RADIUS + 1}px)`,
             WebkitMaskImage: `radial-gradient(transparent ${INNER_DIAL_RADIUS}px, black ${INNER_DIAL_RADIUS + 1}px)`,
           }}
-        >
-          <div
-            className="theme-designer-wheel-center"
-            style={{ background: centerGradient }}
-          />
-        </div>
+        />
 
         {paletteGroups.map((group, index) => {
           if (group.base.isBase) return null;
@@ -223,20 +229,42 @@ const ColorWheel = ({
         />
 
         <div
+          aria-hidden="true"
           className="theme-designer-inner-dial"
           onMouseDown={startDrag('inner')}
           onTouchStart={startDrag('inner')}
           style={{
-            background: centerGradient,
+            background: innerBackground,
             height: INNER_DIAL_RADIUS * 2,
             width: INNER_DIAL_RADIUS * 2,
           }}
         >
+          <div className="theme-designer-inner-clip">
+            <span
+              className="theme-designer-inner-crosshair theme-designer-inner-crosshair-v"
+              style={{ left: innerHandlePos.x - CENTER + INNER_DIAL_RADIUS }}
+            />
+            <span
+              className="theme-designer-inner-crosshair theme-designer-inner-crosshair-h"
+              style={{ top: innerHandlePos.y - CENTER + INNER_DIAL_RADIUS }}
+            />
+          </div>
           <span
             className="theme-designer-handle theme-designer-handle-inner"
             style={{ left: innerHandlePos.x - CENTER + INNER_DIAL_RADIUS, top: innerHandlePos.y - CENTER + INNER_DIAL_RADIUS }}
           />
         </div>
+      </div>
+      <div className="theme-designer-inner-readout">
+        <span>
+          {interfaceText("Lightness")} <strong>{Math.round(baseColor.l)}</strong>
+        </span>
+        <span>
+          {interfaceText("Contrast")} <strong>{Math.round(contrast)}</strong>
+        </span>
+      </div>
+      <div className="theme-designer-inner-hint">
+        {interfaceText("Drag vertically for lightness, horizontally for contrast.")}
       </div>
     </div>
   );
