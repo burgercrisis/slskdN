@@ -137,6 +137,46 @@ describe('acquisitionRequests', () => {
     );
   });
 
+  it('counts searches with findings and requests made in the last 24h', () => {
+    const now = new Date('2026-12-05T12:00:00.000Z').getTime();
+    const items = [
+      {
+        createdAt: new Date(now - 60 * 60 * 1000).toISOString(),
+        id: 'wish-1',
+        lastSearchedAt: new Date(now - 30 * 60 * 1000).toISOString(),
+        lastVisibleHitCount: 5,
+        searchText: 'recent with findings',
+      },
+      {
+        createdAt: new Date(now - 48 * 60 * 60 * 1000).toISOString(),
+        id: 'wish-2',
+        lastMatchCount: 3,
+        lastSearchedAt: new Date(now - 25 * 60 * 60 * 1000).toISOString(),
+        searchText: 'older with findings',
+      },
+      {
+        createdAt: new Date(now - 2 * 60 * 60 * 1000).toISOString(),
+        id: 'wish-3',
+        lastSearchedAt: new Date(now - 60 * 60 * 1000).toISOString(),
+        lastVisibleHitCount: 0,
+        searchText: 'recent no findings',
+      },
+      {
+        createdAt: new Date(now - 72 * 60 * 60 * 1000).toISOString(),
+        id: 'wish-4',
+        searchText: 'never searched',
+      },
+    ];
+
+    expect(buildWishlistRequestSummary({ items, now })).toEqual(
+      expect.objectContaining({
+        recent: 2,
+        total: 4,
+        withFindings: 2,
+      }),
+    );
+  });
+
   it('formats review packets for operator approval without starting work', () => {
     const packet = buildWishlistRequestReviewPacket({
       items: [

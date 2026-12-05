@@ -84,6 +84,9 @@ describe('Wishlist', () => {
     expect(screen.getAllByText('Automatic').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Request Portal Summary')).toBeInTheDocument();
     expect(screen.getByText('23 left')).toBeInTheDocument();
+    expect(screen.getByText('With Findings')).toBeInTheDocument();
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    expect(screen.getByText('New (<24h)')).toBeInTheDocument();
   });
 
   it('gives icon-only view mode buttons accessible names', async () => {

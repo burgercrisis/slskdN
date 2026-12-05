@@ -1964,6 +1964,16 @@ const Wishlist = () => {
             <Label basic>
               <LocalizedText source={"Automatic"} /><Label.Detail>{requestSummary.automatic}</Label.Detail>
             </Label>
+            <Label basic>
+              <LocalizedText source={"With Findings"} />
+              <Label.Detail>
+                <LocalizedText source="{count} of {total}" values={{ count: requestSummary.withFindings, total: requestSummary.total }} />
+              </Label.Detail>
+            </Label>
+            <Label basic>
+              <LocalizedText source={"New (<24h)"} />
+              <Label.Detail>{requestSummary.recent}</Label.Detail>
+            </Label>
             <Label color={requestSummary.reviewCount > 0 ? 'yellow' : 'grey'}>
               <LocalizedText source={"Needs Review"} /><Label.Detail>{requestSummary.reviewCount}</Label.Detail>
             </Label>

@@ -3,6 +3,9 @@ import {
   getDiscoveryInboxItems,
 } from './discoveryInbox';
 
+export const getWishlistVisibleHitCount = (item) =>
+  item?.lastVisibleHitCount ?? item?.lastMatchCount ?? 0;
+
 export const acquisitionRequestStates = {
   approved: {
     color: 'green',
@@ -123,6 +126,7 @@ export const addWishlistItemToDiscoveryInbox = (item) =>
 export const buildWishlistRequestSummary = ({
   inboxItems = getDiscoveryInboxItems(),
   items = [],
+  now = Date.now(),
   quota = 25,
 } = {}) => {
   const counts = items.reduce(
@@ -131,13 +135,18 @@ export const buildWishlistRequestSummary = ({
       summary.byState[state] = (summary.byState[state] || 0) + 1;
       if (item.enabled) summary.enabled += 1;
       if (item.autoDownload) summary.automatic += 1;
+      if (item.lastSearchedAt && getWishlistVisibleHitCount(item) > 0) summary.withFindings += 1;
+      const createdAt = item.createdAt ? new Date(item.createdAt).getTime() : NaN;
+      if (!Number.isNaN(createdAt) && now - createdAt < 24 * 60 * 60 * 1000) summary.recent += 1;
       return summary;
     },
     {
       automatic: 0,
       byState: {},
       enabled: 0,
+      recent: 0,
       total: items.length,
+      withFindings: 0,
     },
   );
 
@@ -185,6 +194,8 @@ export const formatWishlistRequestReviewPacket = (packet) => {
     `Requests: ${packet.summary.total}`,
     `Enabled: ${packet.summary.enabled}`,
     `Automatic: ${packet.summary.automatic}`,
+    `With findings: ${packet.summary.withFindings} of ${packet.summary.total}`,
+    `New (<24h): ${packet.summary.recent}`,
     `Needs review: ${packet.summary.reviewCount}`,
     `Quota: ${packet.summary.quotaStatus} (${packet.summary.quotaRemaining} remaining)`,
     '',
