@@ -107,6 +107,27 @@ Selecting a built-in palette ignores the custom theme; **Reset palette** clears
 it and reverts to the CSS defaults. Export/Import copies the config JSON via the
 clipboard.
 
+## Randomizers & locks
+
+Ported from ChromaHarmony (`hooks/useThemedRandomizers.ts`,
+`components/controls/RandBtn.tsx`) into `lib/theme/randomizers.ts`:
+
+- **Themed randomizers** — 12 curated styles (Chaos, Cyberpunk, Cinematic,
+  Pastel, Retro, Vivid, Earthy, Pop Art, Midnight, Psychedelic, Warm, Cool). Each
+  constrains the base-colour hue/saturation/lightness ranges and biases the
+  harmony rule and variant strategy so the result reads as a recognisable mood.
+  Chaos also randomizes the colour space (HSL / OkLCh).
+- **Per-parameter randomize** — a small randomize button next to the harmony
+  rule, spread, contrast and variant strategy controls randomizes just that
+  parameter.
+- **Locks** — pin the base hue, saturation and/or lightness so the full and
+  themed randomizers keep the pinned channels fixed. Locks are transient UI
+  state and are not persisted in the config.
+
+Every randomizer returns a full, valid `CustomThemeConfig`; the WCAG guard still
+runs in `buildCustomTheme`, so a randomized theme is auto-corrected before it is
+applied. A seeded RNG is injectable for deterministic tests.
+
 ## Documented limits
 
 - WCAG contrast is **necessary, not sufficient**. Colour-blindness (CVD) and

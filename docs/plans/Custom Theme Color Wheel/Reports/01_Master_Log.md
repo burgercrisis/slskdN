@@ -64,3 +64,28 @@ Found and fixed gaps beyond the original plan:
 9. **Localization** — added all new keys (wheel aria, contrast requirement labels) to the
    12 catalogs; requirement labels now translate at render.
 - Re-verified: 116 feature tests pass; `build` green; feature lint clean.
+
+## 2026-12-05 — Parity pass: randomizers & settings
+User feedback: the designer was missing features from the donor color app
+(ChromaHarmony), specifically settings and randomizers. Ported the missing
+randomizer surface into `lib/theme/randomizers.ts`:
+- **Themed randomizers** — 12 curated styles (Chaos, Cyberpunk, Cinematic,
+  Pastel, Retro, Vivid, Earthy, Pop Art, Midnight, Psychedelic, Warm, Cool), each
+  constraining base HSL ranges and biasing harmony/strategy; Chaos also picks the
+  colour space. Mapped 1:1 onto the trimmed `HarmonyRule` / `VariantStrategy`
+  enums.
+- **Per-parameter randomize** — `randomizeParameter` for hue/saturation/lightness/
+  harmony/strategy/angle/contrast, surfaced as a RandBtn next to each control.
+- **Locks (settings)** — `RandomizerLocks` pin base hue/saturation/lightness so
+  full/themed randomizers keep pinned channels; transient UI state, not persisted.
+- Deterministic via an injectable RNG; every output is a valid config and still
+  passes through the WCAG guard in `buildCustomTheme`.
+- UI: `DesignerControls` gained a Randomizer dropdown, per-control randomize
+  buttons and a "Lock base colour" checkbox row; `ThemeDesigner` manages `locks`
+  state and dispatches to the module.
+- Tests: `randomizers.test.ts` (validity, determinism, lock preservation,
+  per-parameter isolation, colour-space bounds) + 2 designer UI tests.
+- Locales: added the 19 new keys to all 12 catalogs (English fallback).
+- Docs: documented the randomizers & locks in `docs/design/custom-theme.md`.
+- Deliberately out of scope (irrelevant to a CSS theme): donor output formats
+  (CMYK/RYB/ACES/ProPhoto), image masker, AI generator, brand assets, webhooks.
