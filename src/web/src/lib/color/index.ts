@@ -39,8 +39,10 @@ export { generateHarmony } from './harmonies';
 export { generateVariants } from './variants';
 export {
   CENTER,
+  diskToSquare,
   INNER_DIAL_RADIUS,
   OUTER_RADIUS,
+  squareToDisk,
   WHEEL_SIZE,
   WHEEL_THICKNESS,
   getPosition,

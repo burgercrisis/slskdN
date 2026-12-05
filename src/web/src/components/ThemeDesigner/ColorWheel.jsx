@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getPosition, hslToRgb, maxSatForSpace, okLchToRgb, toHexForSpace, CENTER, INNER_DIAL_RADIUS, OUTER_RADIUS, WHEEL_SIZE, WHEEL_THICKNESS } from '../../lib/color';
+import { diskToSquare, getPosition, hslToRgb, maxSatForSpace, okLchToRgb, squareToDisk, toHexForSpace, CENTER, INNER_DIAL_RADIUS, OUTER_RADIUS, WHEEL_SIZE, WHEEL_THICKNESS } from '../../lib/color';
 import { interfaceText } from '../../lib/interfaceLocale';
 import './ThemeDesigner.css';
 
@@ -16,15 +16,17 @@ const buildWheelBackground = (colorSpace, lightness) => {
 };
 
 /**
- * Inner-dial field. The dial controls two axes, so the background shows both:
- * - vertical: absolute lightness (top = light, bottom = dark);
- * - horizontal: contrast. At low contrast (left) the lightness range is
- *   compressed toward the base colour, so the column is nearly flat; at high
- *   contrast (right) the full light-to-dark range shows. The handle always sits
- *   on the base colour because the range is centred on the base lightness.
+ * Inner-dial field. The two axes are independent and each spans 0-100:
+ * - vertical: absolute lightness (top = 100, bottom = 0) at every column;
+ * - horizontal: contrast (left = 0, right = 100), shown as saturation, so low
+ *   contrast is washed-out/grey and high contrast is fully vivid.
  *
- * Rendered to a small canvas (scaled up by CSS) so the bilinear field is cheap
- * to repaint during a drag.
+ * Keeping lightness absolute (rather than compressing it toward the base) means
+ * the top/bottom edges reach 0/100 at any contrast, and the left/right edges
+ * reach 0/100 at any lightness.
+ *
+ * Rendered to a small canvas (scaled up by CSS) so the field is cheap to
+ * repaint during a drag.
  */
 const INNER_DIAL_RES = 100;
 
@@ -42,22 +44,30 @@ const paintInnerDial = (canvas, colorSpace, baseColor) => {
   const image = ctx.createImageData(res, res);
   const data = image.data;
   const maxSat = maxSatForSpace(colorSpace);
-  const sat = clamp(baseColor.s, 0, maxSat);
+  const baseSat = clamp(baseColor.s, 0, maxSat);
   const hue = baseColor.h;
-  const baseL = clamp(baseColor.l, 0, 100);
   const isOk = colorSpace === 'OkLCh';
   const denom = res - 1;
 
   let offset = 0;
   for (let y = 0; y < res; y += 1) {
-    // Absolute lightness at this row (top = 100, bottom = 0).
-    const rowLightness = (1 - y / denom) * 100;
+    const dy = (y / denom) * 2 - 1;
     for (let x = 0; x < res; x += 1) {
-      // Contrast at this column (left = 0, right = 1).
-      const c = x / denom;
-      // Compress the lightness range toward the base as contrast decreases.
-      const l = baseL + (rowLightness - baseL) * c;
-      const rgb = isOk ? okLchToRgb(l, sat, hue) : hslToRgb(hue, sat, l);
+      const dx = (x / denom) * 2 - 1;
+      if (dx * dx + dy * dy > 1) {
+        // Outside the circular dial (clipped by border-radius anyway).
+        data[offset + 3] = 0;
+        offset += 4;
+        continue;
+      }
+      // Wrap the square plane onto the disk: every corner/extreme is reachable.
+      const { u, v } = diskToSquare(dx, dy);
+      const contrast = (u + 1) / 2; // 0 left .. 1 right
+      const lightness = ((v + 1) / 2) * 100; // 0 bottom .. 100 top
+      const sat = baseSat * contrast;
+      const rgb = isOk
+        ? okLchToRgb(lightness, sat, hue)
+        : hslToRgb(hue, sat, lightness);
       data[offset] = rgb.r;
       data[offset + 1] = rgb.g;
       data[offset + 2] = rgb.b;
@@ -111,18 +121,13 @@ const ColorWheel = ({
       onChange({ ...base, h: Math.round(angle * 100) / 100, s: Math.round(s * 100) / 100 });
     } else if (drag === 'inner') {
       const maxR = INNER_DIAL_RADIUS - 5;
-      const dist = Math.sqrt(x * x + y * y);
-      let effectiveX = x;
-      let effectiveY = y;
-      if (dist > maxR) {
-        const ratio = maxR / dist;
-        effectiveX = x * ratio;
-        effectiveY = y * ratio;
-      }
-      const newContrast = ((effectiveX / maxR) + 1) / 2 * 100;
-      const newLightness = (1 - ((effectiveY / maxR) + 1) / 2) * 100;
-      onContrastChange(Math.round(clamp(newContrast, 0, 100) * 100) / 100);
-      onChange({ ...base, l: Math.round(clamp(newLightness, 0, 100) * 100) / 100 });
+      // Map the pointer from the circular dial back to the square plane so all
+      // four corners (and every value between) are reachable.
+      const { u, v } = diskToSquare(x / maxR, y / maxR);
+      const newContrast = ((clamp(u, -1, 1) + 1) / 2) * 100;
+      const newLightness = ((clamp(v, -1, 1) + 1) / 2) * 100;
+      onContrastChange(Math.round(newContrast * 100) / 100);
+      onChange({ ...base, l: Math.round(newLightness * 100) / 100 });
     }
   }, [maxSat, onChange, onContrastChange]);
 
@@ -167,9 +172,10 @@ const ColorWheel = ({
   const mainPos = getPosition(baseColor.h, baseColor.s, maxSat);
   const innerHandlePos = useMemo(() => {
     const r = INNER_DIAL_RADIUS - 5;
-    const x = ((contrast / 100) * 2 - 1) * r;
-    const y = ((1 - baseColor.l / 100) * 2 - 1) * r;
-    return { x: CENTER + x, y: CENTER + y };
+    const u = (contrast / 100) * 2 - 1;
+    const v = (baseColor.l / 100) * 2 - 1;
+    const pos = squareToDisk(u, v);
+    return { x: CENTER + pos.x * r, y: CENTER + pos.y * r };
   }, [contrast, baseColor.l]);
 
   const harmonyPoints = paletteGroups

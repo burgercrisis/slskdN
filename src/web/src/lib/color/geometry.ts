@@ -31,3 +31,28 @@ export const getPositionForSpace = (
   s: number,
   space: ColorSpace,
 ): { x: number; y: number } => getPosition(h, s, maxSatForSpace(space));
+
+/**
+ * Invertible map between a square plane (u,v in [-1,1], v up) and the unit disk
+ * (x,y, y down). The square's boundary maps to the circle, so the four square
+ * corners land on the circle at 45/135/225/315 degrees. This lets a round dial
+ * carry a full square coordinate plane: every (lightness, contrast) extreme is
+ * reachable at a corner instead of being clamped away by the circular edge.
+ */
+export const squareToDisk = (u: number, v: number): { x: number; y: number } => {
+  const m = Math.max(Math.abs(u), Math.abs(v));
+  if (m === 0) return { x: 0, y: 0 };
+  const bx = u / m;
+  const by = v / m;
+  const len = Math.hypot(bx, by) || 1;
+  return { x: (bx / len) * m, y: -(by / len) * m };
+};
+
+export const diskToSquare = (x: number, y: number): { u: number; v: number } => {
+  const r = Math.hypot(x, y);
+  if (r === 0) return { u: 0, v: 0 };
+  const bx = x / r;
+  const by = -y / r;
+  const t = 1 / Math.max(Math.abs(bx), Math.abs(by));
+  return { u: bx * t * r, v: by * t * r };
+};
