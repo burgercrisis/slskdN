@@ -22,3 +22,45 @@
 ## Handoff
 - Status: **PLAN_REQUIRED → awaiting user signoff**.
 - Next: on approval, Orchestrator creates task per Phase 1 and dispatches to Coder.
+
+## 2026-12-05 — Implementation session
+- Phases 1–6 implemented; Phase 7 verification run.
+- New files:
+  - `src/web/src/lib/color/{types,constants,converters,core,harmonies,variants,geometry,wcag,index}.ts`
+  - `src/web/src/lib/color/{color,wcag}.test.ts`
+  - `src/web/src/lib/theme/customTheme.ts` + `customTheme.test.ts`
+  - `src/web/src/components/ThemeDesigner/{ThemeDesigner,ColorWheel,DesignerControls,ContrastReport}.jsx` + `ThemeDesigner.css` + `ThemeDesigner.test.jsx`
+  - `src/web/e2e/custom-theme.spec.ts`
+  - `docs/design/custom-theme.md`
+- Changed: `lib/themes.js` (`applyCustomTheme`), `components/App.jsx`, `components/ThemeMenu.jsx`, `e2e/selectors.ts`, 12 locale catalogs (new keys, English fallback).
+- Verification:
+  - Feature tests: 115 passed (lib/color, lib/theme, themes, ThemeDesigner, App).
+  - `build` green; `check:bundle` green (4.15 MB total, within budget); `check:e2e-types` green.
+  - `lint`: only 2 pre-existing errors in untouched files (`TransferManager.jsx`, `transfers.test.js`).
+  - Full `test`: 5 pre-existing failing files unrelated to theming (AppRoutes, Footer, AdminPolicies, browser-process-resources, interfaceLocaleCoverage legacy keys).
+- No new runtime npm dependencies added.
+- Remaining: user signoff (7.4); optional deeper `code-review` pass (7.3).
+
+## 2026-12-05 — Gap analysis & bug fixes
+Found and fixed gaps beyond the original plan:
+1. **OkLCh chroma clamp bug** — `validateCustomTheme` clamped `baseColor.s` to 0–100,
+   corrupting OkLCh themes (chroma can be 0–150) on save/reload. Now clamps to
+   `maxSatForSpace(colorSpace)`; added regression test.
+2. **Preview clobbering** — App re-renders (nav poll/hub) re-applied the committed
+   theme while the designer was open, wiping the live preview. Render-time apply now
+   skips while `designerOpen`.
+3. **Perf/robustness of `applyCustomTheme`** — now validates non-object config and
+   caches computed overrides by config reference (avoids recomputing the WCAG guard on
+   every App render).
+4. **"Reset to default"** reset to the saved config instead of `DEFAULT_CUSTOM_THEME`.
+5. **Dead "Variants" slider** — `variantCount` is fixed at 5 for the 11-step scale, so
+   the slider did nothing; removed it.
+6. **Inner lightness dial** rendered as a flat dark circle; now shows the radial
+   lightness gradient.
+7. **A11y** — wheel `role="slider"` gained `aria-valuemin/max/now`; aria label/text now
+   localized via `interfaceText`.
+8. **Init reconciliation** — a saved `palette='custom'` with a missing/corrupt custom
+   config now falls back to defaults instead of a dangling "custom" state.
+9. **Localization** — added all new keys (wheel aria, contrast requirement labels) to the
+   12 catalogs; requirement labels now translate at render.
+- Re-verified: 116 feature tests pass; `build` green; feature lint clean.
