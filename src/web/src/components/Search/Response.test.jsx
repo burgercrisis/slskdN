@@ -4,15 +4,24 @@
 
 import Response, { buildDownloadRequestFiles, buildSearchItemActionPath } from './Response';
 import { buildPeerStreamUrl } from '../../lib/streaming';
+import { getDirectoryContents } from '../../lib/users';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 
 vi.mock('../../lib/transfers', () => ({
   download: vi.fn(() => Promise.resolve()),
 }));
+
+vi.mock('../../lib/users', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    getDirectoryContents: vi.fn(),
+  };
+});
 
 describe('Search Response action routes', () => {
   it('encodes search and item identifiers per route segment', () => {
@@ -117,5 +126,61 @@ describe('Search Response actions', () => {
       'Dir/a.flac',
       'Dir/b.flac',
     ]);
+  });
+
+  it('automatically runs Find More Files for every folder when enabled', async () => {
+    getDirectoryContents.mockReset();
+    getDirectoryContents.mockResolvedValue([
+      { name: 'Dir', files: [{ filename: 'extra.flac', size: 40 }] },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <Response
+          autoFindMoreFiles
+          response={{
+            files: [
+              { filename: 'Dir/a.flac', size: 10 },
+              { filename: 'Other/b.flac', size: 20 },
+            ],
+            hasFreeUploadSlot: true,
+            lockedFiles: [],
+            username: 'alice',
+          }}
+          searchId="search-1"
+        />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(getDirectoryContents).toHaveBeenCalledTimes(2));
+    expect(getDirectoryContents).toHaveBeenCalledWith({
+      directory: 'Dir',
+      username: 'alice',
+    });
+    expect(getDirectoryContents).toHaveBeenCalledWith({
+      directory: 'Other',
+      username: 'alice',
+    });
+  });
+
+  it('does not auto-run Find More Files when disabled', async () => {
+    getDirectoryContents.mockReset();
+
+    render(
+      <MemoryRouter>
+        <Response
+          response={{
+            files: [{ filename: 'Dir/a.flac', size: 10 }],
+            hasFreeUploadSlot: true,
+            lockedFiles: [],
+            username: 'alice',
+          }}
+          searchId="search-1"
+        />
+      </MemoryRouter>,
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getDirectoryContents).not.toHaveBeenCalled();
   });
 });

@@ -213,6 +213,7 @@ const SearchDetail = ({
     true,
   );
   const playerVisible = useExperiencePreference('playerVisible', true);
+  const autoFindMoreFiles = useExperiencePreference('autoFindMoreFiles', false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
@@ -1414,6 +1415,7 @@ const SearchDetail = ({
         {loaded &&
           visibleResults.map((r, index) => (
             <Response
+              autoFindMoreFiles={autoFindMoreFiles}
               disabled={disabled}
               destination={downloadDestination}
               downloadStats={r.downloadStats}

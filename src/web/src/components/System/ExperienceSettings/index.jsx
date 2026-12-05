@@ -25,6 +25,7 @@ const defaults = {
   regionalFormat: 'system',
   playerVisible: true,
   searchAlbumCandidatesVisible: true,
+  autoFindMoreFiles: false,
   confirmWishlistDelete: false,
 };
 
@@ -55,6 +56,9 @@ const normalizeStoredPreferences = (stored) => {
     searchAlbumCandidatesVisible: typeof stored.searchAlbumCandidatesVisible === 'boolean'
       ? stored.searchAlbumCandidatesVisible
       : defaults.searchAlbumCandidatesVisible,
+    autoFindMoreFiles: typeof stored.autoFindMoreFiles === 'boolean'
+      ? stored.autoFindMoreFiles
+      : defaults.autoFindMoreFiles,
     confirmWishlistDelete: typeof stored.confirmWishlistDelete === 'boolean'
       ? stored.confirmWishlistDelete
       : defaults.confirmWishlistDelete,
@@ -69,6 +73,7 @@ const buildReport = (form) =>
     'slskdN browser experience preferences',
     `Regional format: ${form.regionalFormat}`,
     `Search: album_candidates=${form.searchAlbumCandidatesVisible}`,
+    `Search: auto_find_more_files=${form.autoFindMoreFiles}`,
     `Wishlist: confirm_delete=${form.confirmWishlistDelete}`,
     `Player: visible=${form.playerVisible}`,
   ].join('\n');
@@ -239,6 +244,22 @@ const ExperienceSettings = () => {
                     label={t('Show album candidates')}
                     onChange={(_, { checked }) =>
                       update('searchAlbumCandidatesVisible', Boolean(checked))
+                    }
+                    toggle
+                  />
+                }
+              />
+              <Popup
+                content={localized('When enabled, opening a search automatically runs “Find More Files” for every folder in each result so full folder contents are shown without clicking each time. This contacts peers to browse their shares.')}
+                trigger={
+                  <Checkbox
+                    aria-label={t('Auto find more files preference')}
+                    dir={directionFor('Auto find more files preference')}
+                    lang={languageFor('Auto find more files preference')}
+                    checked={form.autoFindMoreFiles}
+                    label={t('Auto find more files')}
+                    onChange={(_, { checked }) =>
+                      update('autoFindMoreFiles', Boolean(checked))
                     }
                     toggle
                   />

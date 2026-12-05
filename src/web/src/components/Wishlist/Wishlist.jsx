@@ -17,7 +17,7 @@ import * as wishlistAPI from '../../lib/wishlist';
 import * as searchesAPI from '../../lib/searches';
 import * as optionsAPI from '../../lib/options';
 import { syncBlockedUsers } from '../../lib/userBlocks';
-import { useExperiencePreference } from '../../lib/experiencePreferences';
+import { useExperiencePreference, setExperiencePreference } from '../../lib/experiencePreferences';
 import { usePinnedPanels } from '../../lib/pinnedPanels';
 import { TooltipButton } from '../Shared';
 import LockablePanel from '../Shared/LockablePanel';
@@ -1507,6 +1507,10 @@ const Wishlist = () => {
   const [blockedUsers, setBlockedUsers] = useState(() => searchesAPI.getBlockedUsers());
   const [viewState, setViewState] = useState(loadWishlistViewState);
   const [page, setPage] = useState(1);
+  const autoFindMoreFiles = useExperiencePreference('autoFindMoreFiles', false);
+  const handleToggleAutoFindMoreFiles = useCallback(() => {
+    setExperiencePreference('autoFindMoreFiles', !autoFindMoreFiles);
+  }, [autoFindMoreFiles]);
   const requestSummary = useMemo(
     () =>
       buildWishlistRequestSummary({
@@ -2158,6 +2162,18 @@ const Wishlist = () => {
               label={interfaceText("Has results")}
               onChange={(_, { checked }) => updateViewState({ hasResultsOnly: checked })}
              {...interfaceTextProps("Has results")}/>
+            <Popup
+              content={interfaceText("When enabled, opening a search automatically runs “Find More Files” for every folder in each result so full folder contents are shown without clicking each time.")}
+              position="top center"
+              trigger={
+                <Checkbox
+                  checked={autoFindMoreFiles}
+                  label={interfaceText("Auto find more files")}
+                  onChange={handleToggleAutoFindMoreFiles}
+                  toggle
+                 {...interfaceTextProps("Auto find more files")}/>
+              }
+             {...interfaceTextProps("When enabled, opening a search automatically runs “Find More Files” for every folder in each result so full folder contents are shown without clicking each time.")}/>
             <Label basic>
               <LocalizedText source={"Showing"} /><Label.Detail>
                 {visibleItems.length === 0

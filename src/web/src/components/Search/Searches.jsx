@@ -10,6 +10,7 @@ import { createSearchHubConnection } from '../../lib/hubFactory';
 import { getCapabilities } from '../../lib/slskdn';
 import { getApiErrorMessage } from '../../lib/apiErrorMessages';
 import { getLocalStorageItem, setLocalStorageItem } from '../../lib/storage';
+import { useExperiencePreference, setExperiencePreference } from '../../lib/experiencePreferences';
 
 import * as library from '../../lib/searches';
 import ErrorSegment from '../Shared/ErrorSegment';
@@ -208,6 +209,10 @@ const Searches = ({ server } = {}) => {
   const [cleaningUp, setCleaningUp] = useState(false);
   const [bulkAction, setBulkAction] = useState(null);
   const [sourceFilter, setSourceFilter] = useState('all');
+  const autoFindMoreFiles = useExperiencePreference('autoFindMoreFiles', false);
+  const handleToggleAutoFindMoreFiles = () => {
+    setExperiencePreference('autoFindMoreFiles', !autoFindMoreFiles);
+  };
 
   // Scene ↔ Pod Bridging provider selection (opt-in; normal search stays Soulseek-compatible by default)
   const [scenePodBridgeEnabled, setScenePodBridgeEnabled] = useState(false);
@@ -1068,6 +1073,18 @@ const Searches = ({ server } = {}) => {
                     ]}
                     selection
                     value={sourceFilter}
+                  />
+                }
+              />
+              <Popup
+                content={localized('When enabled, opening a search automatically runs “Find More Files” for every folder in each result so full folder contents are shown without clicking each time.')}
+                position="top center"
+                trigger={
+                  <Checkbox
+                    checked={autoFindMoreFiles}
+                    label={localized('Auto find more files')}
+                    onChange={handleToggleAutoFindMoreFiles}
+                    toggle
                   />
                 }
               />

@@ -178,6 +178,11 @@ class Response extends Component {
       tree: buildTree(this.props.response),
     };
     this.responseSignature = getResponseSignature(this.props.response);
+    this.autoFetchStarted = false;
+  }
+
+  componentDidMount() {
+    this.maybeAutoFetchDirectories();
   }
 
   localize = (source, parameters) => this.props.locale.t(source, parameters);
@@ -222,7 +227,31 @@ class Response extends Component {
         qualitySummary: getCommunityQualitySummary(this.props.response.username),
       });
     }
+
+    this.maybeAutoFetchDirectories();
   }
+
+  maybeAutoFetchDirectories = () => {
+    if (!this.props.autoFindMoreFiles || this.autoFetchStarted) {
+      return;
+    }
+
+    const directories = Object.keys(this.state.tree || {});
+    if (directories.length === 0) {
+      return;
+    }
+
+    this.autoFetchStarted = true;
+    const username = this.props.response.username;
+
+    (async () => {
+      for (const directory of directories) {
+        // sequential so each result lands in the tree before the next read
+        // eslint-disable-next-line no-await-in-loop
+        await this.getFullDirectory(username, directory);
+      }
+    })();
+  };
 
   handleFileSelectionChange = (file, state) => {
     file.selected = state;
@@ -338,9 +367,6 @@ class Response extends Component {
     this.setState({ fetchingDirectoryContents: true });
 
     try {
-      const oldTree = { ...this.state.tree };
-      const oldFiles = oldTree[directory];
-
       try {
         // some clients might send more than one directory in the response,
         // if the requested directory contains subdirectories. the root directory
@@ -360,18 +386,26 @@ class Response extends Component {
 
         // the api returns file names only, so we need to prepend the directory
         // to make it look like a search result.  we also need to preserve
-        // any file selections, so check the old files and assign accordingly
-        const fixedFiles = files.map((file) => ({
-          ...file,
-          filename: `${directory}\\${file.filename}`,
-          selected:
-            oldFiles.find(
-              (f) => f.filename === `${directory}\\${file.filename}`,
-            )?.selected ?? false,
-        }));
+        // any file selections, so check the old files and assign accordingly.
+        // use a functional update so concurrent/sequential fetches for other
+        // directories in the same response are not lost.
+        this.setState((previousState) => {
+          const oldTree = { ...previousState.tree };
+          const oldFiles = oldTree[directory] || [];
 
-        oldTree[name] = fixedFiles;
-        this.setState({ tree: { ...oldTree } });
+          const fixedFiles = files.map((file) => ({
+            ...file,
+            filename: `${directory}\\${file.filename}`,
+            selected:
+              oldFiles.find(
+                (f) => f.filename === `${directory}\\${file.filename}`,
+              )?.selected ?? false,
+          }));
+
+          oldTree[name] = fixedFiles;
+
+          return { tree: { ...oldTree } };
+        });
       } catch (error) {
         throw new Error(`Failed to process directory response: ${error}`, {
           cause: error,
