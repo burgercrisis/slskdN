@@ -68,7 +68,10 @@ const getSavedCustomTheme = () => {
   const saved = getLocalStorageItem(CUSTOM_THEME_STORAGE_KEY);
   if (!saved) return null;
   try {
-    return validateCustomTheme(JSON.parse(saved));
+    const parsed = JSON.parse(saved);
+    // A cleared setting is stored as the string "null"; treat it as absent so a
+    // reset doesn't resurrect a default custom theme on the next load.
+    return parsed ? validateCustomTheme(parsed) : null;
   } catch {
     return null;
   }
@@ -137,7 +140,6 @@ const initialState = {
     rooms: false,
   },
   retriesExhausted: false,
-  ...getInitialThemeState(),
   themeMenuOpen: false,
   designerOpen: false,
 };
@@ -146,7 +148,10 @@ class App extends Component {
   constructor(props) {
     super(props);
 
-    this.state = initialState;
+    // Read the persisted theme/palette/custom theme per instance (not once at
+    // module import) so a remount always restores the latest saved settings,
+    // exactly like every other persisted preference.
+    this.state = { ...initialState, ...getInitialThemeState() };
     this.applicationHub = undefined;
     this.mounted = false;
     this.navigationActivityInFlight = false;

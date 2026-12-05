@@ -198,13 +198,16 @@ export interface BuildResult {
   guard: GuardResult;
 }
 
-/** Build scales for a config and run the WCAG guard. */
-export const buildGuardedScales = (config: CustomThemeConfig): BuildResult => {
-  const groups = buildHarmonyGroups(config);
+/** Build guarded scales from already-generated harmony groups. */
+export const buildGuardedScalesFromGroups = (groups: PaletteGroup[]): BuildResult => {
   const scales = buildScalesFromGroups(groups);
   const guard = guardScales(scales, CONTRAST_REQUIREMENTS);
   return { scales: guard.scales, guard };
 };
+
+/** Build scales for a config and run the WCAG guard. */
+export const buildGuardedScales = (config: CustomThemeConfig): BuildResult =>
+  buildGuardedScalesFromGroups(buildHarmonyGroups(config));
 
 /**
  * Mirror `computeCssOverrides` in `lib/themes.js` so downstream CSS is
@@ -255,10 +258,20 @@ export const buildCustomCssOverrides = (scales: Scales): Record<string, string> 
   };
 };
 
+/**
+ * Full pipeline from pre-built harmony groups: guarded scales + CSS overrides +
+ * report. Lets callers that already need the groups (e.g. the designer wheel)
+ * avoid generating the harmony twice per change.
+ */
+export const buildCustomThemeFromGroups = (
+  groups: PaletteGroup[],
+): { overrides: Record<string, string>; guard: GuardResult } => {
+  const { scales, guard } = buildGuardedScalesFromGroups(groups);
+  return { overrides: buildCustomCssOverrides(scales), guard };
+};
+
 /** Full pipeline: config -> guarded scales + CSS overrides + report. */
 export const buildCustomTheme = (
   config: CustomThemeConfig,
-): { overrides: Record<string, string>; guard: GuardResult } => {
-  const { scales, guard } = buildGuardedScales(config);
-  return { overrides: buildCustomCssOverrides(scales), guard };
-};
+): { overrides: Record<string, string>; guard: GuardResult } =>
+  buildCustomThemeFromGroups(buildHarmonyGroups(config));

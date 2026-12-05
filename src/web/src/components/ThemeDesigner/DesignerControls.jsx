@@ -47,6 +47,105 @@ const SliderField = ({ label, value, min, max, step = 1, onChange, testId, onRan
 );
 
 /**
+ * The dropdown-heavy fields, memoized on their own values. A wheel/slider drag
+ * re-renders the designer every frame but leaves these values untouched, so the
+ * (relatively expensive) Semantic UI dropdowns are not reconciled per move.
+ * `onChange` is the stable state setter and receives a functional updater.
+ */
+const SelectFields = React.memo(
+  ({ harmonyRule, variantStrategy, colorSpace, onChange, onRandomize, onRandomizeTheme, onRandomizeParameter }) => {
+    // Rebuilt only when this memoized subtree actually re-renders (its values
+    // changed), so labels still re-translate in that case.
+    const randomizerOptions = [
+      { key: 'full', text: interfaceText('Full random'), value: 'full' },
+      ...THEMED_RANDOMIZERS.map((meta) => ({ key: meta.id, text: interfaceText(meta.label), value: meta.id })),
+    ];
+
+    return (
+      <>
+        <Form.Field>
+          <label className="theme-designer-control-label" htmlFor="theme-designer-randomizer">
+            {interfaceText("Randomizer")}
+          </label>
+          <Dropdown
+            aria-label={interfaceText("Randomizer")}
+            data-testid="theme-designer-randomizer"
+            fluid
+            id="theme-designer-randomizer"
+            onChange={(_event, data) => (data.value === 'full' ? onRandomize() : onRandomizeTheme(data.value))}
+            options={randomizerOptions}
+            selection
+            value=""
+          />
+        </Form.Field>
+
+        <Form.Field>
+          <label className="theme-designer-control-label" htmlFor="theme-designer-rule">
+            <span className="theme-designer-control-label-text">
+              {interfaceText("Harmony rule")}
+              <RandBtn
+                label={interfaceText('Randomize {name}', { name: "Harmony rule" })}
+                onClick={() => onRandomizeParameter('harmony')}
+              />
+            </span>
+          </label>
+          <Dropdown
+            aria-label={interfaceText("Harmony rule")}
+            data-testid="theme-designer-rule"
+            fluid
+            id="theme-designer-rule"
+            onChange={(_event, data) => onChange((current) => ({ ...current, harmonyRule: data.value }))}
+            options={RULE_OPTIONS}
+            selection
+            value={harmonyRule}
+          />
+        </Form.Field>
+
+        <Form.Field>
+          <label className="theme-designer-control-label" htmlFor="theme-designer-strategy">
+            <span className="theme-designer-control-label-text">
+              {interfaceText("Variant strategy")}
+              <RandBtn
+                label={interfaceText('Randomize {name}', { name: "Variant strategy" })}
+                onClick={() => onRandomizeParameter('strategy')}
+              />
+            </span>
+          </label>
+          <Dropdown
+            aria-label={interfaceText("Variant strategy")}
+            data-testid="theme-designer-strategy"
+            fluid
+            id="theme-designer-strategy"
+            onChange={(_event, data) => onChange((current) => ({ ...current, variantStrategy: data.value }))}
+            options={STRATEGY_OPTIONS}
+            selection
+            value={variantStrategy}
+          />
+        </Form.Field>
+
+        <Form.Field>
+          <label className="theme-designer-control-label" htmlFor="theme-designer-space">
+            {interfaceText("Colour space")}
+          </label>
+          <Dropdown
+            aria-label={interfaceText("Colour space")}
+            data-testid="theme-designer-space"
+            fluid
+            id="theme-designer-space"
+            onChange={(_event, data) => onChange((current) => ({ ...current, colorSpace: data.value }))}
+            options={SPACE_OPTIONS}
+            selection
+            value={colorSpace}
+          />
+        </Form.Field>
+      </>
+    );
+  },
+);
+
+SelectFields.displayName = 'SelectFields';
+
+/**
  * Designer controls: themed randomizer, harmony rule, spread, contrast, variant
  * strategy, colour space, per-parameter randomize buttons and base-colour locks.
  */
@@ -60,53 +159,21 @@ const DesignerControls = ({
   locks,
   onLocksChange,
 }) => {
-  const update = (patch) => onChange({ ...config, ...patch });
+  // Functional update so memoized children never merge a stale config snapshot.
+  const update = (patch) => onChange((current) => ({ ...current, ...patch }));
   const toggleLock = (channel) => onLocksChange({ ...locks, [channel]: !locks[channel] });
-  // Rebuilt each render so the labels re-translate when the interface language changes.
-  const randomizerOptions = [
-    { key: 'full', text: interfaceText('Full random'), value: 'full' },
-    ...THEMED_RANDOMIZERS.map((meta) => ({ key: meta.id, text: interfaceText(meta.label), value: meta.id })),
-  ];
 
   return (
     <Form className="theme-designer-controls">
-      <Form.Field>
-        <label className="theme-designer-control-label" htmlFor="theme-designer-randomizer">
-          {interfaceText("Randomizer")}
-        </label>
-        <Dropdown
-          aria-label={interfaceText("Randomizer")}
-          data-testid="theme-designer-randomizer"
-          fluid
-          id="theme-designer-randomizer"
-          onChange={(_event, data) => (data.value === 'full' ? onRandomize() : onRandomizeTheme(data.value))}
-          options={randomizerOptions}
-          selection
-          value=""
-        />
-      </Form.Field>
-
-      <Form.Field>
-        <label className="theme-designer-control-label" htmlFor="theme-designer-rule">
-          <span className="theme-designer-control-label-text">
-            {interfaceText("Harmony rule")}
-            <RandBtn
-              label={interfaceText('Randomize {name}', { name: "Harmony rule" })}
-              onClick={() => onRandomizeParameter('harmony')}
-            />
-          </span>
-        </label>
-        <Dropdown
-          aria-label={interfaceText("Harmony rule")}
-          data-testid="theme-designer-rule"
-          fluid
-          id="theme-designer-rule"
-          onChange={(_event, data) => update({ harmonyRule: data.value })}
-          options={RULE_OPTIONS}
-          selection
-          value={config.harmonyRule}
-        />
-      </Form.Field>
+      <SelectFields
+        colorSpace={config.colorSpace}
+        harmonyRule={config.harmonyRule}
+        onChange={onChange}
+        onRandomize={onRandomize}
+        onRandomizeParameter={onRandomizeParameter}
+        onRandomizeTheme={onRandomizeTheme}
+        variantStrategy={config.variantStrategy}
+      />
 
       <SliderField
         label="Spread"
@@ -127,44 +194,6 @@ const DesignerControls = ({
         testId="theme-designer-contrast"
         value={config.contrast}
       />
-
-      <Form.Field>
-        <label className="theme-designer-control-label" htmlFor="theme-designer-strategy">
-          <span className="theme-designer-control-label-text">
-            {interfaceText("Variant strategy")}
-            <RandBtn
-              label={interfaceText('Randomize {name}', { name: "Variant strategy" })}
-              onClick={() => onRandomizeParameter('strategy')}
-            />
-          </span>
-        </label>
-        <Dropdown
-          aria-label={interfaceText("Variant strategy")}
-          data-testid="theme-designer-strategy"
-          fluid
-          id="theme-designer-strategy"
-          onChange={(_event, data) => update({ variantStrategy: data.value })}
-          options={STRATEGY_OPTIONS}
-          selection
-          value={config.variantStrategy}
-        />
-      </Form.Field>
-
-      <Form.Field>
-        <label className="theme-designer-control-label" htmlFor="theme-designer-space">
-          {interfaceText("Colour space")}
-        </label>
-        <Dropdown
-          aria-label={interfaceText("Colour space")}
-          data-testid="theme-designer-space"
-          fluid
-          id="theme-designer-space"
-          onChange={(_event, data) => update({ colorSpace: data.value })}
-          options={SPACE_OPTIONS}
-          selection
-          value={config.colorSpace}
-        />
-      </Form.Field>
 
       <Form.Field>
         <label className="theme-designer-control-label">{interfaceText("Lock base colour")}</label>

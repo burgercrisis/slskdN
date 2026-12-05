@@ -364,6 +364,55 @@ describe('App', () => {
     });
   });
 
+  it('restores a saved custom theme on load, like any other persisted setting', async () => {
+    localStorage.setItem('slskd-theme', 'slskdn');
+    localStorage.setItem('slskdn-palette', 'custom');
+    localStorage.setItem(
+      'slskdn-custom-theme',
+      JSON.stringify({
+        version: 1,
+        baseColor: { h: 210, s: 80, l: 50 },
+        harmonyRule: 'Analogous (3)',
+        angle: 30,
+        variantCount: 5,
+        contrast: 50,
+        variantStrategy: 'Tints & Shades',
+        colorSpace: 'HSL',
+      }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(document.documentElement.dataset.slskdnPalette).toBe('custom');
+    });
+    expect(
+      document.documentElement.style.getPropertyValue('--slskdn-accent-primary'),
+    ).toBeTruthy();
+  });
+
+  it('does not resurrect a custom theme after it was reset', async () => {
+    localStorage.setItem('slskd-theme', 'slskdn');
+    localStorage.setItem('slskdn-palette', 'null');
+    localStorage.setItem('slskdn-custom-theme', 'null');
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('Dashboard');
+    expect(document.documentElement.dataset.slskdnPalette).toBeUndefined();
+    expect(
+      document.documentElement.style.getPropertyValue('--slskdn-accent-primary'),
+    ).toBe('');
+  });
+
   it('opens grouped navigation menus and routes to their items', async () => {
     render(
       <MemoryRouter initialEntries={['/searches']}>

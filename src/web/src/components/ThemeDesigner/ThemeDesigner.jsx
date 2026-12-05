@@ -1,7 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Header, Icon, Modal } from 'semantic-ui-react';
 import { interfaceText } from '../../lib/interfaceLocale';
-import { buildCustomTheme, buildHarmonyGroups, DEFAULT_CUSTOM_THEME, validateCustomTheme } from '../../lib/theme/customTheme';
+import {
+  buildCustomThemeFromGroups,
+  buildGuardedScales,
+  buildHarmonyGroups,
+  DEFAULT_CUSTOM_THEME,
+  validateCustomTheme,
+} from '../../lib/theme/customTheme';
 import { NO_LOCKS, randomizeFull, randomizeParameter, randomizeThemed } from '../../lib/theme/randomizers';
 import { scaleToHex } from '../../lib/color';
 import ColorWheel from './ColorWheel';
@@ -47,6 +53,12 @@ const ThemeDesigner = ({
 }) => {
   const [config, setConfig] = useState(() => validateCustomTheme(initialConfig));
   const [locks, setLocks] = useState(NO_LOCKS);
+  // The expensive pipeline (harmony -> WCAG guard -> CSS overrides) runs from a
+  // config that is coalesced to one update per animation frame. A pointer drag
+  // can fire 100+ change events per second; without this the guard, the 34
+  // :root CSS-variable writes and the report re-render all run per event and
+  // visibly lag. The wheel handle still tracks `config` at full speed.
+  const [pipelineConfig, setPipelineConfig] = useState(config);
 
   useEffect(() => {
     if (open) {
@@ -54,12 +66,19 @@ const ThemeDesigner = ({
     }
   }, [open, initialConfig]);
 
-  const { overrides, guard, scales } = useMemo(() => {
-    const result = buildCustomTheme(config);
-    return { overrides: result.overrides, guard: result.guard, scales: result.guard.scales };
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setPipelineConfig(config));
+    return () => cancelAnimationFrame(frame);
   }, [config]);
 
-  const paletteGroups = useMemo(() => buildHarmonyGroups(config), [config]);
+  // Build the harmony groups once and derive both the wheel handles and the
+  // guarded theme from them (buildCustomTheme would regenerate them internally).
+  const paletteGroups = useMemo(() => buildHarmonyGroups(pipelineConfig), [pipelineConfig]);
+  const { overrides, guard } = useMemo(
+    () => buildCustomThemeFromGroups(paletteGroups),
+    [paletteGroups],
+  );
+  const scales = guard.scales;
 
   useEffect(() => {
     if (open && onPreview) {
@@ -67,13 +86,40 @@ const ThemeDesigner = ({
     }
   }, [open, overrides, onPreview]);
 
+  const handleBaseColorChange = useCallback(
+    (baseColor) => setConfig((current) => ({ ...current, baseColor })),
+    [],
+  );
+  const handleContrastChange = useCallback(
+    (contrast) => setConfig((current) => ({ ...current, contrast })),
+    [],
+  );
+  const handleRandomize = useCallback(
+    () => setConfig((current) => randomizeFull(current, locks)),
+    [locks],
+  );
+  const handleRandomizeParameter = useCallback(
+    (param) => setConfig((current) => randomizeParameter(current, param, locks)),
+    [locks],
+  );
+  const handleRandomizeTheme = useCallback(
+    (id) => setConfig((current) => randomizeThemed(current, id, locks)),
+    [locks],
+  );
+  const handleReset = useCallback(
+    () => setConfig(validateCustomTheme(DEFAULT_CUSTOM_THEME)),
+    [],
+  );
+
   const handleClose = () => {
     if (onPreview) onPreview(null);
     if (onClose) onClose();
   };
 
   const handleSave = () => {
-    if (!guard.allPass) return;
+    // Re-check against the live config: the displayed guard is coalesced to one
+    // update per frame, so it can briefly lag a just-made change.
+    if (!buildGuardedScales(config).guard.allPass) return;
     if (onSave) onSave(config);
   };
 
@@ -112,8 +158,8 @@ const ThemeDesigner = ({
             baseColor={config.baseColor}
             contrast={config.contrast}
             colorSpace={config.colorSpace}
-            onChange={(baseColor) => setConfig((current) => ({ ...current, baseColor }))}
-            onContrastChange={(contrast) => setConfig((current) => ({ ...current, contrast }))}
+            onChange={handleBaseColorChange}
+            onContrastChange={handleContrastChange}
             paletteGroups={paletteGroups}
           />
           <DesignerControls
@@ -121,10 +167,10 @@ const ThemeDesigner = ({
             locks={locks}
             onChange={setConfig}
             onLocksChange={setLocks}
-            onRandomize={() => setConfig((current) => randomizeFull(current, locks))}
-            onRandomizeParameter={(param) => setConfig((current) => randomizeParameter(current, param, locks))}
-            onRandomizeTheme={(id) => setConfig((current) => randomizeThemed(current, id, locks))}
-            onReset={() => setConfig(validateCustomTheme(DEFAULT_CUSTOM_THEME))}
+            onRandomize={handleRandomize}
+            onRandomizeParameter={handleRandomizeParameter}
+            onRandomizeTheme={handleRandomizeTheme}
+            onReset={handleReset}
           />
         </div>
         <div className="theme-designer-column">

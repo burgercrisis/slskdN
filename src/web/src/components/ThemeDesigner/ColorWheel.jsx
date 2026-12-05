@@ -47,21 +47,31 @@ const ColorWheel = ({
   const [activeDrag, setActiveDrag] = useState(null);
   const maxSat = maxSatForSpace(colorSpace);
 
+  // Latest values in refs so the pointer-move handler can stay referentially
+  // stable (deps: maxSat + callbacks only). Otherwise it is recreated on every
+  // render and the window listeners are torn down/re-added on every move.
+  const activeDragRef = useRef(activeDrag);
+  activeDragRef.current = activeDrag;
+  const baseColorRef = useRef(baseColor);
+  baseColorRef.current = baseColor;
+
   const handleInteraction = useCallback((clientX, clientY) => {
-    if (!containerRef.current || !activeDrag) return;
+    const drag = activeDragRef.current;
+    if (!containerRef.current || !drag) return;
+    const base = baseColorRef.current;
     const rect = containerRef.current.getBoundingClientRect();
     const x = clientX - (rect.left + rect.width / 2);
     const y = clientY - (rect.top + rect.height / 2);
 
-    if (activeDrag === 'main') {
+    if (drag === 'main') {
       let angle = (Math.atan2(y, x) * 180) / Math.PI + 90;
       if (angle < 0) angle += 360;
       const dist = Math.sqrt(x * x + y * y);
       const clampedDist = clamp(dist, INNER_DIAL_RADIUS, OUTER_RADIUS);
       const ratio = (clampedDist - INNER_DIAL_RADIUS) / WHEEL_THICKNESS;
       const s = ratio * maxSat;
-      onChange({ ...baseColor, h: Math.round(angle * 100) / 100, s: Math.round(s * 100) / 100 });
-    } else if (activeDrag === 'inner') {
+      onChange({ ...base, h: Math.round(angle * 100) / 100, s: Math.round(s * 100) / 100 });
+    } else if (drag === 'inner') {
       const maxR = INNER_DIAL_RADIUS - 5;
       const dist = Math.sqrt(x * x + y * y);
       let effectiveX = x;
@@ -74,9 +84,9 @@ const ColorWheel = ({
       const newContrast = ((effectiveX / maxR) + 1) / 2 * 100;
       const newLightness = (1 - ((effectiveY / maxR) + 1) / 2) * 100;
       onContrastChange(Math.round(clamp(newContrast, 0, 100) * 100) / 100);
-      onChange({ ...baseColor, l: Math.round(clamp(newLightness, 0, 100) * 100) / 100 });
+      onChange({ ...base, l: Math.round(clamp(newLightness, 0, 100) * 100) / 100 });
     }
-  }, [activeDrag, baseColor, maxSat, onChange, onContrastChange]);
+  }, [maxSat, onChange, onContrastChange]);
 
   useEffect(() => {
     if (!activeDrag) return undefined;
