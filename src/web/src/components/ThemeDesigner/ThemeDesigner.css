@@ -118,6 +118,41 @@
   opacity: 0.7;
 }
 
+.theme-designer-control-label-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.theme-designer-rand-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 0 0.15rem;
+  cursor: pointer;
+  opacity: 0.6;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.theme-designer-rand-button:hover,
+.theme-designer-rand-button:focus-visible {
+  opacity: 1;
+}
+
+.theme-designer-locks-row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.theme-designer-locks-row .ui.checkbox {
+  font-size: 0.8rem;
+}
+
 .theme-designer-controls input[type='range'] {
   width: 100%;
 }

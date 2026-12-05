@@ -2,30 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Header, Icon, Modal } from 'semantic-ui-react';
 import { interfaceText } from '../../lib/interfaceLocale';
 import { buildCustomTheme, buildHarmonyGroups, DEFAULT_CUSTOM_THEME, validateCustomTheme } from '../../lib/theme/customTheme';
-import { scaleToHex, HarmonyRule, VariantStrategy } from '../../lib/color';
+import { NO_LOCKS, randomizeFull, randomizeParameter, randomizeThemed } from '../../lib/theme/randomizers';
+import { scaleToHex } from '../../lib/color';
 import ColorWheel from './ColorWheel';
 import DesignerControls from './DesignerControls';
 import ContrastReport from './ContrastReport';
 import './ThemeDesigner.css';
-
-const RULES = Object.values(HarmonyRule);
-const STRATEGIES = Object.values(VariantStrategy);
-
-const randomizeConfig = (config) => {
-  const baseColor = {
-    h: Math.round(Math.random() * 360),
-    s: 40 + Math.round(Math.random() * 50),
-    l: 40 + Math.round(Math.random() * 25),
-  };
-  return {
-    ...config,
-    baseColor,
-    harmonyRule: RULES[Math.floor(Math.random() * RULES.length)],
-    angle: 15 + Math.round(Math.random() * 60),
-    contrast: 30 + Math.round(Math.random() * 50),
-    variantStrategy: STRATEGIES[Math.floor(Math.random() * STRATEGIES.length)],
-  };
-};
 
 const PreviewStrip = ({ scales }) => (
   <div className="theme-designer-preview">
@@ -64,6 +46,7 @@ const ThemeDesigner = ({
   onPreview,
 }) => {
   const [config, setConfig] = useState(() => validateCustomTheme(initialConfig));
+  const [locks, setLocks] = useState(NO_LOCKS);
 
   useEffect(() => {
     if (open) {
@@ -135,8 +118,12 @@ const ThemeDesigner = ({
           />
           <DesignerControls
             config={config}
+            locks={locks}
             onChange={setConfig}
-            onRandomize={() => setConfig((current) => randomizeConfig(current))}
+            onLocksChange={setLocks}
+            onRandomize={() => setConfig((current) => randomizeFull(current, locks))}
+            onRandomizeParameter={(param) => setConfig((current) => randomizeParameter(current, param, locks))}
+            onRandomizeTheme={(id) => setConfig((current) => randomizeThemed(current, id, locks))}
             onReset={() => setConfig(validateCustomTheme(DEFAULT_CUSTOM_THEME))}
           />
         </div>

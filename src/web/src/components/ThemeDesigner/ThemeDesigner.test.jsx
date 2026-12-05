@@ -63,4 +63,23 @@ describe('ThemeDesigner', () => {
       String(DEFAULT_CUSTOM_THEME.angle),
     );
   });
+
+  it('exposes the themed randomizer, per-parameter randomize and base-colour locks', async () => {
+    renderDesigner();
+    await waitFor(() => expect(screen.getByTestId('theme-designer-randomizer')).toBeInTheDocument());
+    expect(screen.getByTestId('theme-designer-lock-hue')).toBeInTheDocument();
+    expect(screen.getByTestId('theme-designer-lock-saturation')).toBeInTheDocument();
+    expect(screen.getByTestId('theme-designer-lock-lightness')).toBeInTheDocument();
+    // Global Randomize + one per-parameter button per control.
+    expect(screen.getAllByRole('button', { name: /Randomize/u }).length).toBeGreaterThan(1);
+  });
+
+  it('renders base-colour lock checkboxes', async () => {
+    renderDesigner();
+    await waitFor(() => expect(screen.getByTestId('theme-designer-lock-hue')).toBeInTheDocument());
+    const input = screen
+      .getByTestId('theme-designer-lock-hue')
+      .querySelector('input[type="checkbox"]');
+    expect(input).toBeTruthy();
+  });
 });
