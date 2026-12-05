@@ -59,13 +59,15 @@ describe('adjustLightnessForContrast', () => {
 
 describe('guardScales', () => {
   const failingScales: Scales = {
-    surface: Array(11).fill('128 128 128'),
+    surface: Array(11).fill('40 40 40'),
     primary: Array(11).fill('128 128 128'),
     secondary: Array(11).fill('128 128 128'),
+    text: '128 128 128',
+    textDirection: 1,
   };
 
   const requirements: ContrastPairRequirement[] = [
-    { label: 'Body on page', foreground: 'color', background: 'surface:9', minRatio: 4.5 },
+    { label: 'Body on page', foreground: 'text', background: 'surface:9', minRatio: 4.5 },
     { label: 'Accent on page', foreground: 'primary:5', background: 'surface:9', minRatio: 3 },
   ];
 

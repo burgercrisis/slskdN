@@ -122,30 +122,18 @@ export const buildHarmonyGroups = (config: CustomThemeConfig): PaletteGroup[] =>
 
 const toRgbStrings = (hexes: string[]): string[] => hexes.map(hexToScale);
 
-/** Mix two `"r g b"` strings. */
-const mixScale = (from: string, to: string, amount: number): string => {
-  const parse = (value: string) => value.split(' ').map(Number);
-  const a = parse(from);
-  const b = parse(to);
-  return a
-    .map((channel, i) => Math.round(channel * (1 - amount) + b[i] * amount))
-    .join(' ');
-};
-
-const SLATE = [
-  '248 250 252', '241 245 249', '226 232 240', '203 213 225',
-  '148 163 184', '100 116 139', '71 85 105', '51 65 85',
-  '30 41 59', '15 23 42', '2 6 23',
-];
-
-const SURFACE_SLATE_MIX = [0.03, 0.04, 0.06, 0.08, 0.12, 0.16, 0.22, 0.28, 0.34, 0.38, 0.42];
-const SURFACE_ACCENT_MIX = [0.08, 0.1, 0.12, 0.16, 0.2, 0.24, 0.3, 0.36, 0.42, 0.48, 0.52];
+// Surfaces and text keep most of the base hue's chroma so the whole theme is
+// strongly tinted by the wheel; the WCAG guard only nudges text lightness.
+const SURFACE_SAT_FACTOR = 0.7;
+const TEXT_SAT_FACTOR = 0.85;
+// Lightness step between adjacent surface stops.
+const SURFACE_STEP = 1.6;
 
 /**
  * Rotate every colour in a scale by `deg` degrees of hue and desaturate it so
  * the secondary scale only tints backgrounds (Iris one-accent rule).
  */
-const rotateScaleHue = (scale: string[], deg: number, saturationFactor = 0.35): string[] =>
+const rotateScaleHue = (scale: string[], deg: number, saturationFactor = 0.55): string[] =>
   scale.map((value) => {
     const channels = value.split(' ').map(Number);
     const { h, s, l } = rgbToHsl(channels[0], channels[1], channels[2]);
@@ -154,34 +142,59 @@ const rotateScaleHue = (scale: string[], deg: number, saturationFactor = 0.35): 
   });
 
 /**
- * Convert harmony groups into the surface/primary/secondary 11-step scales.
- * The primary scale is the base group's variants; secondary rotates hue +30
- * (background tint only, per the Iris one-accent rule); surface mixes the
- * primary toward slate exactly like `createSurfaceScale` in dark mode.
+ * Convert harmony groups into the surface/primary/secondary/text colours.
+ *
+ * Everything is derived from the wheel:
+ * - primary is the base group's variants (the accent, full chroma);
+ * - secondary rotates hue ±30 and desaturates (background tint only);
+ * - surface stops are muted tints of the base hue, ordered so that
+ *   `surface[9]` is the page and `surface[10]` the inset;
+ * - text sits opposite the page in lightness, with the gap widened by contrast.
+ *
+ * The base lightness selects the theme mode: a dark base (<50) yields dark
+ * surfaces with light text, a light base (>=50) yields light surfaces with dark
+ * text.
  */
-export const buildScalesFromGroups = (groups: PaletteGroup[]): Scales => {
+export const buildScalesFromGroups = (groups: PaletteGroup[], contrast: number): Scales => {
   const primaryGroup = groups.find((group) => group.base.isBase) ?? groups[0];
   const primary = toRgbStrings(primaryGroup.variants.map((stop) => stop.hex));
+  const baseHsl = primaryGroup.base.hsl;
+  const isLight = baseHsl.l >= 50;
 
-  const secondary = rotateScaleHue(primary, 30);
+  const secondary = rotateScaleHue(primary, isLight ? -30 : 30);
 
-  const surface = primary.map((surface, i) =>
-    mixScale(mixScale(surface, SLATE[i], SURFACE_SLATE_MIX[i]), primary[i], SURFACE_ACCENT_MIX[i]),
-  );
+  // page = surface[9], inset = surface[10]. Dark: index 10 darkest; light: index 10 lightest.
+  const pageL = isLight ? 92 : 10;
+  const surfaceSat = clamp(baseHsl.s * SURFACE_SAT_FACTOR, 0, 100);
+  const surface = primary.map((_, i) => {
+    const offset = (i - 9) * SURFACE_STEP * (isLight ? 1 : -1);
+    return hexToScale(hslToHex(baseHsl.h, surfaceSat, clamp(pageL + offset, 0, 100)));
+  });
 
-  return { surface, primary, secondary };
+  // Body text sits opposite the page in lightness; contrast widens the gap.
+  const c = clamp(contrast, 0, 100) / 100;
+  const textL = clamp(pageL + (isLight ? -1 : 1) * (18 + c * 62), 0, 100);
+  const textSat = clamp(baseHsl.s * TEXT_SAT_FACTOR, 0, 100);
+  const text = hexToScale(hslToHex(baseHsl.h, textSat, textL));
+
+  return { surface, primary, secondary, text, textDirection: isLight ? -1 : 1 };
 };
 
 /** The required WCAG contrast pairs for a dark theme. */
 export const CONTRAST_REQUIREMENTS: ContrastPairRequirement[] = [
-  { label: 'Body text on page', foreground: 'color', background: 'surface:9', minRatio: 4.5 },
-  { label: 'Body text on secondary surface', foreground: 'color', background: 'surface:8', minRatio: 4.5 },
-  { label: 'Body text on overlay', foreground: 'color', background: 'surface:7', minRatio: 4.5 },
-  { label: 'Body text on tertiary surface', foreground: 'color', background: 'surface:6', minRatio: 4.5 },
+  { label: 'Body text on page', foreground: 'text', background: 'surface:9', minRatio: 4.5 },
+  { label: 'Body text on secondary surface', foreground: 'text', background: 'surface:8', minRatio: 4.5 },
+  { label: 'Body text on overlay', foreground: 'text', background: 'surface:7', minRatio: 4.5 },
+  { label: 'Body text on tertiary surface', foreground: 'text', background: 'surface:6', minRatio: 4.5 },
+  // Fields, dropdowns and tables paint their background with the inset surface
+  // and their text with the body colour, so this pair must hold.
+  { label: 'Field text on inset', foreground: 'text', background: 'surface:10', minRatio: 4.5 },
+  { label: 'Field text on hover', foreground: 'text', background: 'surface:5', minRatio: 4.5 },
   { label: 'Muted text on page', foreground: 'secondary:3', background: 'surface:9', minRatio: 4.5 },
   { label: 'Muted text on secondary surface', foreground: 'secondary:3', background: 'surface:8', minRatio: 4.5 },
   { label: 'Muted text on overlay', foreground: 'secondary:3', background: 'surface:7', minRatio: 4.5 },
   { label: 'Muted text on tertiary surface', foreground: 'secondary:3', background: 'surface:6', minRatio: 4.5 },
+  { label: 'Placeholder on inset', foreground: 'secondary:3', background: 'surface:10', minRatio: 4.5 },
   { label: 'Accent on page', foreground: 'primary:5', background: 'surface:9', minRatio: 3 },
   { label: 'Accent on secondary surface', foreground: 'primary:5', background: 'surface:8', minRatio: 3 },
   { label: 'Accent on overlay', foreground: 'primary:5', background: 'surface:7', minRatio: 3 },
@@ -190,7 +203,6 @@ export const CONTRAST_REQUIREMENTS: ContrastPairRequirement[] = [
   { label: 'Focus outline on surface 7', foreground: 'primary:0', background: 'surface:7', minRatio: 3 },
   { label: 'Focus outline on surface 8', foreground: 'primary:0', background: 'surface:8', minRatio: 3 },
   { label: 'Focus outline on surface 9', foreground: 'primary:0', background: 'surface:9', minRatio: 3 },
-  { label: 'Button label on accent', foreground: 'surface:10', background: 'primary:5', minRatio: 4.5 },
 ];
 
 export interface BuildResult {
@@ -199,15 +211,18 @@ export interface BuildResult {
 }
 
 /** Build guarded scales from already-generated harmony groups. */
-export const buildGuardedScalesFromGroups = (groups: PaletteGroup[]): BuildResult => {
-  const scales = buildScalesFromGroups(groups);
+export const buildGuardedScalesFromGroups = (
+  groups: PaletteGroup[],
+  contrast: number,
+): BuildResult => {
+  const scales = buildScalesFromGroups(groups, contrast);
   const guard = guardScales(scales, CONTRAST_REQUIREMENTS);
   return { scales: guard.scales, guard };
 };
 
 /** Build scales for a config and run the WCAG guard. */
 export const buildGuardedScales = (config: CustomThemeConfig): BuildResult =>
-  buildGuardedScalesFromGroups(buildHarmonyGroups(config));
+  buildGuardedScalesFromGroups(buildHarmonyGroups(config), config.contrast);
 
 /**
  * Mirror `computeCssOverrides` in `lib/themes.js` so downstream CSS is
@@ -228,7 +243,7 @@ export const buildCustomCssOverrides = (scales: Scales): Record<string, string> 
     '--slskd-tertiary-background': s(6),
     '--slskd-tertiary-border-color': `rgba(${pRgb(8)}, 0.24)`,
     '--slskd-subtle-background': `rgba(${pRgb(4)}, 0.13)`,
-    '--slskd-color': '#f1eadf',
+    '--slskd-color': `rgb(${scales.text})`,
     '--slskd-color-subtle': sec(3),
     '--slskd-hover-background': s(5),
     '--slskd-color-inset': s(10),
@@ -265,8 +280,9 @@ export const buildCustomCssOverrides = (scales: Scales): Record<string, string> 
  */
 export const buildCustomThemeFromGroups = (
   groups: PaletteGroup[],
+  contrast: number,
 ): { overrides: Record<string, string>; guard: GuardResult } => {
-  const { scales, guard } = buildGuardedScalesFromGroups(groups);
+  const { scales, guard } = buildGuardedScalesFromGroups(groups, contrast);
   return { overrides: buildCustomCssOverrides(scales), guard };
 };
 
@@ -274,4 +290,4 @@ export const buildCustomThemeFromGroups = (
 export const buildCustomTheme = (
   config: CustomThemeConfig,
 ): { overrides: Record<string, string>; guard: GuardResult } =>
-  buildCustomThemeFromGroups(buildHarmonyGroups(config));
+  buildCustomThemeFromGroups(buildHarmonyGroups(config), config.contrast);

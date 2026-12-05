@@ -29,6 +29,10 @@ const buildWheelBackground = (colorSpace, lightness) => {
  * repaint during a drag.
  */
 const INNER_DIAL_RES = 100;
+// Minimum fraction of the base saturation kept at zero contrast, so the field
+// always shows the chosen hue (hue itself is constant = the base hue) instead of
+// collapsing to flat grey.
+const INNER_DIAL_SAT_FLOOR = 0.5;
 
 const paintInnerDial = (canvas, colorSpace, baseColor) => {
   if (!canvas) return;
@@ -64,7 +68,9 @@ const paintInnerDial = (canvas, colorSpace, baseColor) => {
       const { u, v } = diskToSquare(dx, dy);
       const contrast = (u + 1) / 2; // 0 left .. 1 right
       const lightness = ((v + 1) / 2) * 100; // 0 bottom .. 100 top
-      const sat = baseSat * contrast;
+      // Scale saturation with contrast but keep a floor, so the field always
+      // carries some of the base colour's hue.
+      const sat = baseSat * (INNER_DIAL_SAT_FLOOR + (1 - INNER_DIAL_SAT_FLOOR) * contrast);
       const rgb = isOk
         ? okLchToRgb(lightness, sat, hue)
         : hslToRgb(hue, sat, lightness);

@@ -15,6 +15,10 @@ export type Scales = {
   surface: string[];
   primary: string[];
   secondary: string[];
+  /** Primary body text colour, `"r g b"`. */
+  text: string;
+  /** Direction text lightness must move for contrast: +1 lighter (dark theme), -1 darker (light theme). */
+  textDirection: 1 | -1;
 };
 
 export interface ContrastPairRequirement {
@@ -99,7 +103,7 @@ export const adjustLightnessForContrast = (
   foreground: string,
   background: string,
   minRatio: number,
-  options: { preserveHueChroma?: boolean } = {},
+  options: { preserveHueChroma?: boolean; direction?: -1 | 1 } = {},
 ): { color: string; ratio: number; adjusted: boolean; deltaL: number } => {
   const fg = parseScaleColor(foreground);
   const bg = parseScaleColor(background);
@@ -110,7 +114,8 @@ export const adjustLightnessForContrast = (
 
   const bgLum = relativeLuminance(bg);
   // Move away from the background's luminance: darker bg -> lighter fg, and vice versa.
-  const direction = bgLum > 0.5 ? -1 : 1;
+  // An explicit direction overrides this (used to keep themed text moving the right way).
+  const direction = options.direction ?? (bgLum > 0.5 ? -1 : 1);
 
   const { l: startL, c: chroma, h } = rgbToOklch(fg.r, fg.g, fg.b);
   const preserve = options.preserveHueChroma !== false;
@@ -157,6 +162,8 @@ const cloneScales = (scales: Scales): Scales => ({
   surface: [...scales.surface],
   primary: [...scales.primary],
   secondary: [...scales.secondary],
+  text: scales.text,
+  textDirection: scales.textDirection,
 });
 
 /**
@@ -167,6 +174,7 @@ const FIXED_TEXT = '241 234 223'; // --slskd-color default (#f1eadf)
 
 const resolveColor = (reference: string, scales: Scales): string => {
   if (reference === 'color') return FIXED_TEXT;
+  if (reference === 'text') return scales.text;
   const [group, indexRaw] = reference.split(':');
   const index = Number(indexRaw);
   const scale = group === 'surface' ? scales.surface
@@ -179,6 +187,7 @@ const resolveColor = (reference: string, scales: Scales): string => {
 
 const isAdjustable = (reference: string): boolean => {
   if (reference === 'color') return false;
+  if (reference === 'text') return true;
   const [group, indexRaw] = reference.split(':');
   const index = Number(indexRaw);
   if (Number.isNaN(index)) return false;
@@ -201,6 +210,10 @@ export const guardScales = (
   const report: ContrastReportEntry[] = [];
 
   const setColor = (reference: string, value: string): void => {
+    if (reference === 'text') {
+      next.text = value;
+      return;
+    }
     const [group, indexRaw] = reference.split(':');
     const index = Number(indexRaw);
     if (group === 'surface' && next.surface[index] !== undefined) next.surface[index] = value;
@@ -216,7 +229,13 @@ export const guardScales = (
     let finalRatio = beforeRatio;
 
     if (beforeRatio < requirement.minRatio && isAdjustable(requirement.foreground)) {
-      const result = adjustLightnessForContrast(foreground, background, requirement.minRatio);
+      // The body text moves in the theme's direction so it accumulates to a
+      // readable extreme across every background; other foregrounds use the
+      // background-relative direction.
+      const options = requirement.foreground === 'text'
+        ? { direction: next.textDirection }
+        : {};
+      const result = adjustLightnessForContrast(foreground, background, requirement.minRatio, options);
       foreground = result.color;
       finalRatio = result.ratio;
       if (result.adjusted) {
@@ -232,25 +251,8 @@ export const guardScales = (
       }
     }
 
-    // Foreground could not reach the target (fixed colour or gamut limit):
-    // nudge the background the other way when it is a scale colour.
-    if (finalRatio < requirement.minRatio && isAdjustable(requirement.background)) {
-      const result = adjustLightnessForContrast(background, foreground, requirement.minRatio);
-      background = result.color;
-      const newRatio = contrastRatio(parseScaleColor(foreground), parseScaleColor(background));
-      if (newRatio > finalRatio) {
-        setColor(requirement.background, background);
-        adjustments.push({
-          label: `${requirement.label} (background)`,
-          before: resolveColor(requirement.background, scales),
-          after: background,
-          beforeRatio: finalRatio,
-          afterRatio: newRatio,
-          deltaL: result.deltaL,
-        });
-        finalRatio = newRatio;
-      }
-    }
+    // Foregrounds (text) are nudged to reach the target; backgrounds are left
+    // exactly as the colour wheel defined them and are never modified here.
 
     report.push({
       label: requirement.label,

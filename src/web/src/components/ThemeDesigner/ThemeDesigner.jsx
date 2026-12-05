@@ -75,8 +75,8 @@ const ThemeDesigner = ({
   // guarded theme from them (buildCustomTheme would regenerate them internally).
   const paletteGroups = useMemo(() => buildHarmonyGroups(pipelineConfig), [pipelineConfig]);
   const { overrides, guard } = useMemo(
-    () => buildCustomThemeFromGroups(paletteGroups),
-    [paletteGroups],
+    () => buildCustomThemeFromGroups(paletteGroups, pipelineConfig.contrast),
+    [paletteGroups, pipelineConfig.contrast],
   );
   const scales = guard.scales;
 
