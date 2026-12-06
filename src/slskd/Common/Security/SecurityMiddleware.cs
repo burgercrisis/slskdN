@@ -264,7 +264,7 @@ public sealed class SecurityMiddleware
             // NetworkGuard message-size cap: large but authenticated API bodies (for example a bulk
             // download enqueue of a large folder) are instead bounded by Kestrel's Web.MaxRequestBodySize.
             // Untrusted surfaces (mesh gateway /mesh/http, federation, overlay) are not exempt and keep the cap.
-            if (!IsBodySizeExempt(path) && context.Request.ContentLength > _networkGuard?.MaxMessageSize)
+            if (!IsBodySizeExempt(path, context.User) && context.Request.ContentLength > _networkGuard?.MaxMessageSize)
             {
                 _logger.LogWarning("Request body too large from {Ip}: {Size}", remoteIp, context.Request.ContentLength);
                 _violationTracker?.RecordIpViolation(remoteIp, ViolationType.InvalidMessage, "Body too large");
@@ -327,7 +327,7 @@ public sealed class SecurityMiddleware
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        return normalized.Length > 0 ? normalized : DefaultBodySizeExemptPrefixes;
+        return normalized;
     }
 
     /// <summary>
@@ -372,12 +372,14 @@ public sealed class SecurityMiddleware
 
     /// <summary>
     /// Determine whether the request body-size cap should be skipped for <paramref name="path"/>.
-    /// Matching is segment-aware so that a prefix like <c>/api</c> matches <c>/api</c> and <c>/api/...</c>
+    /// The exemption is granted only to authenticated requests (the management API), so an
+    /// unauthenticated caller cannot use an exempt prefix to bypass the cap. Matching is
+    /// segment-aware so that a prefix like <c>/api</c> matches <c>/api</c> and <c>/api/...</c>
     /// but not an unrelated <c>/apix</c> path.
     /// </summary>
-    private bool IsBodySizeExempt(string path)
+    private bool IsBodySizeExempt(string path, System.Security.Claims.ClaimsPrincipal? user)
     {
-        if (string.IsNullOrEmpty(path))
+        if (string.IsNullOrEmpty(path) || user?.Identity?.IsAuthenticated != true)
         {
             return false;
         }

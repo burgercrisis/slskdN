@@ -1176,6 +1176,15 @@ namespace slskd.Transfers.Downloads
                     context.Transfers.Count(attempt => attempt.RequestId == transfer.RequestId.Value) <= maxAttempts);
             }
 
+            // Scope to a single peer in the database when requested, so a peer-online pass does
+            // not stream every peer's failed downloads. LOWER() keeps matching case-insensitive
+            // regardless of DB collation; the in-memory check below remains as a correctness backstop.
+            if (username != null)
+            {
+                var normalizedUsername = username.ToLowerInvariant();
+                query = query.Where(transfer => transfer.Username.ToLower() == normalizedUsername);
+            }
+
             await foreach (var transfer in query.AsAsyncEnumerable().WithCancellation(cancellationToken))
             {
                 // Scope to a single peer when requested. Filter in memory to guarantee
