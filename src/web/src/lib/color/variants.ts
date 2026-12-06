@@ -309,9 +309,8 @@ const STRATEGIES: Record<VariantStrategy, StrategyFn> = {
   [VariantStrategy.GLITCH]: ({ h, s, l, range, t, sign }) => {
     const segment = Math.floor(t * 3);
     const delta = segment % 2 === 0 ? 30 : -30;
-    const flippedDelta = segment % 2 !== 0 ? 30 : -30;
     return {
-      h: normalizeHue(h + (sign < 0 ? delta : flippedDelta) * range),
+      h: normalizeHue(h + (sign < 0 ? delta : -delta) * range),
       l: sign < 0 ? Math.max(0, l - l * range * t) : Math.min(100, l + (100 - l) * range * t),
       s: Math.min(100, s + (segment % 2 === (sign < 0 ? 0 : 1) ? 20 : 0)),
     };

@@ -172,11 +172,15 @@ const cloneScales = (scales: Scales): Scales => ({
  */
 const FIXED_TEXT = '241 234 223'; // --slskd-color default (#f1eadf)
 
+const parseReference = (reference: string): { group: string; index: number } => {
+  const [group, indexRaw] = reference.split(':');
+  return { group, index: Number(indexRaw) };
+};
+
 const resolveColor = (reference: string, scales: Scales): string => {
   if (reference === 'color') return FIXED_TEXT;
   if (reference === 'text') return scales.text;
-  const [group, indexRaw] = reference.split(':');
-  const index = Number(indexRaw);
+  const { group, index } = parseReference(reference);
   const scale = group === 'surface' ? scales.surface
     : group === 'primary' ? scales.primary
       : group === 'secondary' ? scales.secondary
@@ -188,8 +192,7 @@ const resolveColor = (reference: string, scales: Scales): string => {
 const isAdjustable = (reference: string): boolean => {
   if (reference === 'color') return false;
   if (reference === 'text') return true;
-  const [group, indexRaw] = reference.split(':');
-  const index = Number(indexRaw);
+  const { group, index } = parseReference(reference);
   if (Number.isNaN(index)) return false;
   return group === 'surface' || group === 'primary' || group === 'secondary';
 };
@@ -214,8 +217,7 @@ export const guardScales = (
       next.text = value;
       return;
     }
-    const [group, indexRaw] = reference.split(':');
-    const index = Number(indexRaw);
+    const { group, index } = parseReference(reference);
     if (group === 'surface' && next.surface[index] !== undefined) next.surface[index] = value;
     else if (group === 'primary' && next.primary[index] !== undefined) next.primary[index] = value;
     else if (group === 'secondary' && next.secondary[index] !== undefined) next.secondary[index] = value;
@@ -238,21 +240,36 @@ export const guardScales = (
       const result = adjustLightnessForContrast(foreground, background, requirement.minRatio, options);
       foreground = result.color;
       finalRatio = result.ratio;
-      if (result.adjusted) {
-        setColor(requirement.foreground, foreground);
-        adjustments.push({
-          label: requirement.label,
-          before: resolveColor(requirement.foreground, scales),
-          after: foreground,
-          beforeRatio,
-          afterRatio: finalRatio,
-          deltaL: result.deltaL,
-        });
-      }
+        if (result.adjusted) {
+            setColor(requirement.foreground, foreground);
+            adjustments.push({
+                label: requirement.label,
+                before: resolveColor(requirement.foreground, scales),
+                after: foreground,
+                beforeRatio,
+                afterRatio: finalRatio,
+                deltaL: result.deltaL,
+            });
+        }
     }
 
-    // Foregrounds (text) are nudged to reach the target; backgrounds are left
-    // exactly as the colour wheel defined them and are never modified here.
+    // Fallback: if the foreground is fixed or could not reach the target alone, nudge the
+    // background (when it is a scale colour) the other way, per the documented contract.
+    if (finalRatio < requirement.minRatio && isAdjustable(requirement.background)) {
+        const bgResult = adjustLightnessForContrast(background, foreground, requirement.minRatio);
+        if (bgResult.adjusted) {
+            setColor(requirement.background, bgResult.color);
+            adjustments.push({
+                label: requirement.label,
+                before: resolveColor(requirement.background, scales),
+                after: bgResult.color,
+                beforeRatio,
+                afterRatio: bgResult.ratio,
+                deltaL: bgResult.deltaL,
+            });
+            finalRatio = bgResult.ratio;
+        }
+    }
 
     report.push({
       label: requirement.label,

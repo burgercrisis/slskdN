@@ -165,14 +165,21 @@ const ColorWheel = ({
 
   const innerCanvasRef = useRef(null);
 
+  // Quantize lightness so the conic gradient is rebuilt only when the visible step
+  // changes, not on every sub-degree pointer move.
+  const quantizedLightness = Math.round(baseColor.l);
   const wheelBackground = useMemo(
-    () => buildWheelBackground(colorSpace, baseColor.l),
-    [colorSpace, baseColor.l],
+    () => buildWheelBackground(colorSpace, quantizedLightness),
+    [colorSpace, quantizedLightness],
   );
 
-  // Repaint the two-axis inner dial whenever the base colour or space changes.
+  // Repaint the two-axis inner dial whenever the base colour or space changes, coalesced
+  // to one repaint per animation frame so a fast drag cannot queue redundant 10k-px paints.
   useEffect(() => {
-    paintInnerDial(innerCanvasRef.current, colorSpace, baseColor);
+    const frame = requestAnimationFrame(() => {
+      paintInnerDial(innerCanvasRef.current, colorSpace, baseColor);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [colorSpace, baseColor]);
 
   const mainPos = getPosition(baseColor.h, baseColor.s, maxSat);
@@ -184,13 +191,14 @@ const ColorWheel = ({
     return { x: CENTER + pos.x * r, y: CENTER + pos.y * r };
   }, [contrast, baseColor.l]);
 
-  const harmonyPoints = paletteGroups
-    .map((group) => {
+  const harmonyPoints = useMemo(
+    () => paletteGroups.map((group) => {
       const h = group.base.coords?.h ?? group.base.hsl.h;
       const s = group.base.coords?.c ?? group.base.hsl.s;
-      const pos = getPosition(h, s, maxSat);
-      return pos;
-    });
+      return getPosition(h, s, maxSat);
+    }),
+    [paletteGroups, maxSat],
+  );
 
   const handleKeyDown = (event) => {
     const step = event.shiftKey ? 10 : 2;

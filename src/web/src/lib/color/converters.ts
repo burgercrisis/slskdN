@@ -91,9 +91,18 @@ export const hslToHex = (h: number, s: number, l: number): string => {
 
 export const hexToRgb = (hex: string): RGB => {
   const normalized = hex.replace('#', '');
-  const full = normalized.length === 3
-    ? normalized.split('').map((c) => c + c).join('')
-    : normalized.padEnd(6, '0').slice(0, 6);
+  let full;
+  if (normalized.length === 3) {
+    full = normalized.split('').map((c) => c + c).join('');
+  } else if (normalized.length === 6) {
+    full = normalized;
+  } else if (normalized.length === 8) {
+    // #RRGGBBAA — ignore alpha.
+    full = normalized.slice(0, 6);
+  } else {
+    // Reject malformed lengths (e.g. 4/5/7) rather than silently zero-padding.
+    return { r: 0, g: 0, b: 0 };
+  }
   const int = parseInt(full, 16);
   if (Number.isNaN(int)) return { r: 0, g: 0, b: 0 };
   return {

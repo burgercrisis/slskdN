@@ -218,23 +218,24 @@ export const download = async ({ username, files = [], destination }) => {
     : '';
   const url = `/transfers/downloads/${encodeURIComponent(username)}${parameters}`;
   const list = Array.isArray(files) ? files : [];
-  const batches = splitFilesIntoBatches(list);
 
   // Small selection: single POST, unchanged behavior (no batch id injected).
-  if (batches.length <= 1) {
+  if (splitFilesIntoBatches(list).length <= 1) {
     return api.post(url, list);
   }
 
   // Large selection: one shared BatchId across sequential, size-bounded requests.
+  // Inject the batchId *before* sizing so each batch's measured size matches the
+  // real request body (the per-file "batchId" field is ~49 bytes).
   const batchId = uuidv4();
+  const batches = splitFilesIntoBatches(list.map((file) => ({ ...file, batchId })));
   const errors = [];
   let lastResponse;
 
   for (const batch of batches) {
-    const payload = batch.map((file) => ({ ...file, batchId }));
     try {
       // Await each request before the next so the server's per-request limiter cannot 429 on overlap.
-      lastResponse = await api.post(url, payload);
+      lastResponse = await api.post(url, batch);
     } catch (error) {
       errors.push(error);
     }

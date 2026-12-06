@@ -270,15 +270,22 @@ const TransferGroupedTable = ({
   };
 
   const sort = controlledSort ?? localSort;
-  const keys = visibleColumnDefinitions(colState).map((column) => column.key);
+  const keys = useMemo(() => visibleColumnDefinitions(colState).map((column) => column.key), [colState]);
 
   const sorted = useMemo(() => sortTransfers(transfers, sort), [transfers, sort]);
   const groups = useMemo(() => groupTransfersByPeerFolder(sorted), [sorted]);
   const allSelected = sorted.length > 0 && sorted.every((t) => selectedKeys.has(transferKey(t)));
 
-  // Separate pinned groups from non-pinned groups
-  const pinnedGroups = groups.filter((group) => pinnedGroupKeys.has(peerGroupKey(group.username)));
-  const nonPinnedGroups = groups.filter((group) => !pinnedGroupKeys.has(peerGroupKey(group.username)));
+  // Separate pinned groups from non-pinned groups (memoized so the row useMemo below
+  // is not defeated by fresh array identities on every render).
+  const { pinnedGroups, nonPinnedGroups } = useMemo(() => {
+    const pinned = [];
+    const rest = [];
+    for (const group of groups) {
+      (pinnedGroupKeys.has(peerGroupKey(group.username)) ? pinned : rest).push(group);
+    }
+    return { pinnedGroups: pinned, nonPinnedGroups: rest };
+  }, [groups, pinnedGroupKeys]);
 
   // Build pinned groups with a cumulative offset (DOM order) and total height.
   // Each pinned group is rendered as a fixed bar at the top; a flow spacer of
@@ -312,17 +319,19 @@ const TransferGroupedTable = ({
     return () => observer.disconnect();
   }, [pinnedSignature]);
 
-  let pinnedOffset = 0;
-  const pinnedGroupsWithLayout = pinnedGroups.map((group) => {
-    const allRows = buildGroupedDisplayRows([group], collapsedKeys ?? new Set());
-    const pinnedRows = allRows.filter((row) => row.type !== 'file');
-    const groupKey = peerGroupKey(group.username);
-    const calcHeight = pinnedRows.reduce((sum, row) => sum + row.height, 0);
-    const height = pinnedHeights[groupKey] ?? calcHeight;
-    const layout = { group, rows: pinnedRows, height, offset: pinnedOffset, groupKey };
-    pinnedOffset += height;
-    return layout;
-  });
+  const pinnedGroupsWithLayout = useMemo(() => {
+    let pinnedOffset = 0;
+    return pinnedGroups.map((group) => {
+      const allRows = buildGroupedDisplayRows([group], collapsedKeys ?? new Set());
+      const pinnedRows = allRows.filter((row) => row.type !== 'file');
+      const groupKey = peerGroupKey(group.username);
+      const calcHeight = pinnedRows.reduce((sum, row) => sum + row.height, 0);
+      const height = pinnedHeights[groupKey] ?? calcHeight;
+      const layout = { group, rows: pinnedRows, height, offset: pinnedOffset, groupKey };
+      pinnedOffset += height;
+      return layout;
+    });
+  }, [pinnedGroups, collapsedKeys, pinnedHeights]);
 
   // Combine pinned rows (with offsets) and non-pinned rows
   const rows = useMemo(

@@ -192,10 +192,11 @@ export const buildScalesFromGroups = (groups: PaletteGroup[], contrast: number):
   const baseHsl = primaryGroup.base.hsl;
   const isLight = baseHsl.l >= 50;
 
-  // Background lightness window. page = surface[9], inset = surface[10].
-  const pageL = isLight ? 92 : 10;
-  const lo = isLight ? pageL - 14 : pageL - 6; // darkest background
-  const hi = isLight ? pageL + 6 : pageL + 14; // lightest background
+  // Background lightness window. page = surface[9], inset = surface[10]. The window is
+  // asymmetric (more room toward the page tone) and mirrored between light and dark modes.
+  const PAGE_LIGHTNESS = isLight ? 92 : 10;
+  const lo = isLight ? PAGE_LIGHTNESS - 14 : PAGE_LIGHTNESS - 6; // darkest background
+  const hi = isLight ? PAGE_LIGHTNESS + 6 : PAGE_LIGHTNESS + 14; // lightest background
   const reverse = !isLight; // dark theme: surface[10] (inset) is the darkest stop
 
   // Harmony sets, used distinctly (no blending).
@@ -222,7 +223,7 @@ export const buildScalesFromGroups = (groups: PaletteGroup[], contrast: number):
 
   // Body text sits opposite the page in lightness; contrast widens the gap.
   const c = clamp(contrast, 0, 100) / 100;
-  const textL = clamp(pageL + (isLight ? -1 : 1) * (18 + c * 62), 0, 100);
+  const textL = clamp(PAGE_LIGHTNESS + (isLight ? -1 : 1) * (18 + c * 62), 0, 100);
   const textSat = clamp(baseHsl.s * TEXT_SAT_FACTOR, 0, 100);
   const text = withHSL(baseHsl.h, textSat, textL);
 

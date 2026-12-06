@@ -32,6 +32,29 @@ import { Button as SemanticButton, Card, Icon, Label, List, Modal } from 'semant
 const asArray = (value) => (Array.isArray(value) ? value : []);
 const segment = (value) => encodeURIComponent(String(value));
 
+// Global cap on concurrent auto-fetch directory reads across all Response components, so a
+// broad search with many peers cannot burst an unbounded number of browse requests.
+const AUTO_FETCH_CONCURRENCY = 4;
+let autoFetchActive = 0;
+const autoFetchWaiters = [];
+
+const acquireAutoFetchSlot = () => {
+  if (autoFetchActive < AUTO_FETCH_CONCURRENCY) {
+    autoFetchActive += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => autoFetchWaiters.push(resolve));
+};
+
+const releaseAutoFetchSlot = () => {
+  autoFetchActive = Math.max(0, autoFetchActive - 1);
+  const next = autoFetchWaiters.shift();
+  if (next) {
+    autoFetchActive += 1;
+    next();
+  }
+};
+
 const textContent = (children) => {
   if (typeof children === 'string') return children;
   if (Array.isArray(children)) return children.map(textContent).filter(Boolean).join(' ').trim();
@@ -246,9 +269,19 @@ class Response extends Component {
 
     (async () => {
       for (const directory of directories) {
-        // sequential so each result lands in the tree before the next read
-        // eslint-disable-next-line no-await-in-loop
-        await this.getFullDirectory(username, directory);
+        // Skip while the tab is hidden to avoid background network bursts.
+        if (typeof document !== 'undefined' && document.hidden) {
+          break;
+        }
+        // Acquire a global slot so many Response components cannot all browse at once.
+        await acquireAutoFetchSlot();
+        try {
+          // sequential so each result lands in the tree before the next read
+          // eslint-disable-next-line no-await-in-loop
+          await this.getFullDirectory(username, directory);
+        } finally {
+          releaseAutoFetchSlot();
+        }
       }
     })();
   };

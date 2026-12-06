@@ -49,13 +49,15 @@ export const transferSortValue = (transfer, key) => {
  * Return a new array sorted by the given { key, direction } descriptor.
  */
 export const sortTransfers = (transfers = [], sort = { key: 'requested', direction: 'descending' }) => {
-  const rows = [...transfers];
-  rows.sort((a, b) => {
-    const av = transferSortValue(a, sort.key);
-    const bv = transferSortValue(b, sort.key);
-    if (av < bv) return sort.direction === 'ascending' ? -1 : 1;
-    if (av > bv) return sort.direction === 'ascending' ? 1 : -1;
-    return 0;
-  });
-  return rows;
+  // Decorate once (O(n) key extraction), sort, then undecorate — avoids recomputing
+  // each row's sort key twice per comparison (2·n·log n → n).
+  const direction = sort.direction === 'ascending' ? 1 : -1;
+  return transfers
+    .map((transfer) => ({ transfer, value: transferSortValue(transfer, sort.key) }))
+    .sort((a, b) => {
+      if (a.value < b.value) return -direction;
+      if (a.value > b.value) return direction;
+      return 0;
+    })
+    .map((entry) => entry.transfer);
 };
