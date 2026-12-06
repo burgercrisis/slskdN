@@ -17,6 +17,7 @@ namespace slskd.Transfers.Downloads
     using Soulseek;
     using slskd.Common.CodeQuality;
     using slskd.Common.IO;
+    using slskd.Common.Security;
     using slskd.HashDb;
     using slskd.Transfers.AutoReplace;
     using slskd.Transfers.Ranking;
@@ -63,6 +64,10 @@ namespace slskd.Transfers.Downloads
 
         // The single in-flight peer-online retry pass, if any.
         private CancellationTokenSource? activePeerRetryCts;
+
+        // Cancellation source tied to the hosted service lifetime, so peer-online passes
+        // scheduled from the event handler are cancelled on graceful shutdown.
+        private CancellationTokenSource? lifetimeCts;
 
         public DownloadAutoRetryService(
             IDownloadService downloadService,
@@ -216,6 +221,7 @@ namespace slskd.Transfers.Downloads
             await Task.Yield();
             log.Information("[AUTO-RETRY] Download auto-retry service started");
 
+            lifetimeCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             client.UserStatusChanged += Client_UserStatusChanged;
 
             try
@@ -250,6 +256,10 @@ namespace slskd.Transfers.Downloads
             finally
             {
                 client.UserStatusChanged -= Client_UserStatusChanged;
+
+                lifetimeCts?.Cancel();
+                lifetimeCts?.Dispose();
+                lifetimeCts = null;
             }
 
             log.Information("[AUTO-RETRY] Download auto-retry service stopped");
@@ -275,6 +285,13 @@ namespace slskd.Transfers.Downloads
                 return;
             }
 
+            // Defense-in-depth: the username is peer-supplied and is used as a dictionary
+            // key, log value and enqueue target. Reject clearly invalid values at the boundary.
+            if (!IsValidUsername(args.Username))
+            {
+                return;
+            }
+
             var now = DateTime.UtcNow;
 
             // Opportunistically drop stale debounce entries so the map stays bounded
@@ -287,13 +304,22 @@ namespace slskd.Transfers.Downloads
                 return;
             }
 
-            lastPeerOnlineAt[args.Username] = now;
+            // Note: the debounce timestamp is written inside RetryDownloadsForPeerAsync only once
+            // the single-flight guard is acquired, so a pass skipped because another is running does
+            // not consume this peer's debounce window.
             LastPeerOnlineAt = now;
 
             _ = TaskObservation.Observe(
-                RetryDownloadsForPeerAsync(args.Username, Program.MasterCancellationTokenSource.Token),
-                ex => log.Warning(ex, "[PEER-RETRY] Failed retry pass for {Username}", args.Username));
+                RetryDownloadsForPeerAsync(args.Username, lifetimeCts?.Token ?? CancellationToken.None),
+                ex => log.Warning(ex, "[PEER-RETRY] Failed retry pass for {Username}", LoggingSanitizer.SanitizeExternalIdentifier(args.Username)));
         }
+
+        // Soulseek usernames are short, printable identifiers. Guard length and control
+        // characters so a hostile peer cannot poison keys or logs.
+        private static bool IsValidUsername(string? username)
+            => !string.IsNullOrWhiteSpace(username)
+                && username.Length <= 128
+                && !username.Any(char.IsControl);
 
         /// <summary>
         ///     Re-queues a single peer's eligible failed downloads after that peer comes back online.
@@ -322,6 +348,11 @@ namespace slskd.Transfers.Downloads
             try
             {
                 var now = DateTime.UtcNow;
+
+                // Record the debounce timestamp only now that this pass actually owns the slot,
+                // so a peer skipped due to another active pass is retried on its next online event.
+                lastPeerOnlineAt[username] = now;
+
                 var plan = await CreateRetryPlanAsync(
                     downloadService.StreamAutoRetryCandidatesAsync(now, username, cts.Token),
                     retriedIds,
@@ -340,7 +371,7 @@ namespace slskd.Transfers.Downloads
                 log.Information(
                     "[PEER-RETRY] Re-queueing up to {Count} failed download(s) for {Username}; limits: global={GlobalLimit}, perPeer={PerPeerLimit}, peerCooldown={PeerCooldownSeconds}s",
                     plan.Count,
-                    username,
+                    LoggingSanitizer.SanitizeExternalIdentifier(username),
                     opts.MaxFilesPerCycle,
                     opts.MaxFilesPerPeerPerCycle,
                     opts.PeerCooldownSeconds);
@@ -394,12 +425,15 @@ namespace slskd.Transfers.Downloads
                         continue;
                     }
 
-                    // Mark as retried before enqueueing to prevent double-queuing.
-                    foreach (var target in eligible)
+                    // Atomically claim each target before enqueueing. If another pass (periodic or
+                    // peer-online) already claimed it, skip it so the same transfer is not enqueued twice.
+                    var claimed = eligible.Where(target => retriedIds.TryAdd(target.Source.Id, 0)).ToList();
+                    if (claimed.Count == 0)
                     {
-                        retriedIds[target.Source.Id] = 0;
+                        continue;
                     }
 
+                    eligible = claimed;
                     peerRetryCooldowns[targetUsername] = DateTime.UtcNow.AddSeconds(opts.PeerCooldownSeconds);
 
                     try
@@ -420,13 +454,13 @@ namespace slskd.Transfers.Downloads
                             requeued++;
                             log.Information(
                                 "[PEER-RETRY] Re-queued {Filename} from {Username} via {SourceKind} (auto-retry #{Attempt}/{Max}, original={OriginalUsername}/{OriginalFilename}, state was {State})",
-                                target.Filename,
-                                targetUsername,
+                                LoggingSanitizer.SanitizeFilePath(target.Filename),
+                                LoggingSanitizer.SanitizeExternalIdentifier(targetUsername),
                                 target.SourceKind,
                                 attempt,
                                 opts.MaxAttempts == 0 ? "unlimited" : opts.MaxAttempts.ToString(),
-                                target.Source.Username,
-                                target.Source.Filename,
+                                LoggingSanitizer.SanitizeExternalIdentifier(target.Source.Username),
+                                LoggingSanitizer.SanitizeFilePath(target.Source.Filename),
                                 target.Source.State);
                         }
                     }
@@ -539,12 +573,15 @@ namespace slskd.Transfers.Downloads
                     continue;
                 }
 
-                // Mark as retried before enqueueing to prevent double-queuing if the service loops fast.
-                foreach (var target in eligible)
+                // Atomically claim each target before enqueueing. If the peer-online pass already
+                // claimed it, skip it so the same transfer is not enqueued twice.
+                var claimed = eligible.Where(target => retriedIds.TryAdd(target.Source.Id, 0)).ToList();
+                if (claimed.Count == 0)
                 {
-                    retriedIds[target.Source.Id] = 0;
+                    continue;
                 }
 
+                eligible = claimed;
                 peerRetryCooldowns[username] = DateTime.UtcNow.AddSeconds(opts.PeerCooldownSeconds);
 
                 try
@@ -564,13 +601,13 @@ namespace slskd.Transfers.Downloads
                         var attempt = retryCounts.AddOrUpdate(RetryKey(target), 1, (_, c) => c + 1);
                         log.Information(
                             "[AUTO-RETRY] Re-queued {Filename} from {Username} via {SourceKind} (auto-retry #{Attempt}/{Max}, original={OriginalUsername}/{OriginalFilename}, state was {State})",
-                            target.Filename,
-                            username,
+                            LoggingSanitizer.SanitizeFilePath(target.Filename),
+                            LoggingSanitizer.SanitizeExternalIdentifier(username),
                             target.SourceKind,
                             attempt,
                             opts.MaxAttempts == 0 ? "unlimited" : opts.MaxAttempts.ToString(),
-                            target.Source.Username,
-                            target.Source.Filename,
+                            LoggingSanitizer.SanitizeExternalIdentifier(target.Source.Username),
+                            LoggingSanitizer.SanitizeFilePath(target.Source.Filename),
                             target.Source.State);
                     }
                 }
@@ -727,6 +764,13 @@ namespace slskd.Transfers.Downloads
         // older is dead weight and safe to drop.
         private void PrunePeerOnlineState(DateTime now)
         {
+            // Avoid an O(n) sweep on every event during a mass-reconnect burst; the map is
+            // bounded by the debounce window, so only prune once it grows past a small floor.
+            if (lastPeerOnlineAt.Count <= 64)
+            {
+                return;
+            }
+
             foreach (var pair in lastPeerOnlineAt)
             {
                 if (now - pair.Value >= PeerOnlineDebounce)
