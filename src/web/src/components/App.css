@@ -350,6 +350,35 @@ body {
     color: var(--slskd-color) !important;
 }
 
+/* Coloured labels/messages (orange, yellow, teal, ...) use fixed Semantic
+   colours that can be unreadable on some theme backgrounds. Render them with the
+   guarded theme text on a subtle surface so they stay readable. */
+:root.dark .ui.label.orange,
+:root.dark .ui.label.yellow,
+:root.dark .ui.label.teal,
+:root.dark .ui.label.green,
+:root.dark .ui.label.red,
+:root.dark .ui.label.blue,
+:root.dark .ui.label.purple,
+:root.dark .ui.label.pink,
+:root.dark .ui.label.warning,
+:root.dark .ui.label.info,
+:root.dark .ui.label.success,
+:root.dark .ui.label.error {
+    background: var(--slskd-color-inset) !important;
+    color: var(--slskd-color) !important;
+    border-color: var(--slskd-tertiary-border-color) !important;
+}
+
+:root.dark .ui.warning.message,
+:root.dark .ui.info.message,
+:root.dark .ui.success.message,
+:root.dark .ui.error.message {
+    background: var(--slskd-color-inset) !important;
+    color: var(--slskd-color) !important;
+    border-color: var(--slskd-tertiary-border-color) !important;
+}
+
 :root.dark .ui.table thead th,
 :root.dark .ui.table tfoot th {
     background: var(--slskd-tertiary-background) !important;

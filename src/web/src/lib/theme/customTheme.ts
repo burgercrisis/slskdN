@@ -14,6 +14,7 @@ import {
   type ColorSpace,
   type HSL,
   type PaletteGroup,
+  type RGB,
 } from '../color';
 import {
   guardScales,
@@ -122,16 +123,46 @@ export const buildHarmonyGroups = (config: CustomThemeConfig): PaletteGroup[] =>
 
 const toRgbStrings = (hexes: string[]): string[] => hexes.map(hexToScale);
 
+const parseScale = (value: string): RGB => {
+  const [r, g, b] = value.split(' ').map(Number);
+  return { r, g, b };
+};
+
+/** Build an `"r g b"` string from HSL (s/l clamped). */
+const withHSL = (h: number, s: number, l: number): string => {
+  const rgb = hexToRgb(hslToHex(h, s, clamp(l, 0, 100)));
+  return `${rgb.r} ${rgb.g} ${rgb.b}`;
+};
+
+const scaleLightness = (value: string): number => {
+  const { r, g, b } = parseScale(value);
+  return rgbToHsl(r, g, b).l;
+};
+
+/**
+ * Remap a scale's lightness pattern into [lo, hi] (preserving each stop's hue and
+ * saturation). `reverse` flips the order so index 10 can be the darkest stop.
+ */
+const remapLightness = (values: string[], lo: number, hi: number, reverse = false): number[] => {
+  const ls = values.map(scaleLightness);
+  const min = Math.min(...ls);
+  const max = Math.max(...ls);
+  const span = max - min || 1;
+  return values.map((_, i) => {
+    const src = reverse ? ls[ls.length - 1 - i] : ls[i];
+    return lo + ((src - min) / span) * (hi - lo);
+  });
+};
+
 // Surfaces and text keep most of the base hue's chroma so the whole theme is
 // strongly tinted by the wheel; the WCAG guard only nudges text lightness.
 const SURFACE_SAT_FACTOR = 0.7;
 const TEXT_SAT_FACTOR = 0.85;
-// Lightness step between adjacent surface stops.
-const SURFACE_STEP = 1.6;
+// Secondary is the harmony-rule colour, kept vivid enough to read as a real accent.
+const SECONDARY_SAT_FACTOR = 0.7;
 
 /**
- * Rotate every colour in a scale by `deg` degrees of hue and desaturate it so
- * the secondary scale only tints backgrounds (Iris one-accent rule).
+ * Rotate every colour in a scale by `deg` degrees of hue and desaturate it.
  */
 const rotateScaleHue = (scale: string[], deg: number, saturationFactor = 0.55): string[] =>
   scale.map((value) => {
@@ -144,16 +175,16 @@ const rotateScaleHue = (scale: string[], deg: number, saturationFactor = 0.55): 
 /**
  * Convert harmony groups into the surface/primary/secondary/text colours.
  *
- * Everything is derived from the wheel:
- * - primary is the base group's variants (the accent, full chroma);
- * - secondary rotates hue ±30 and desaturates (background tint only);
- * - surface stops are muted tints of the base hue, ordered so that
- *   `surface[9]` is the page and `surface[10]` the inset;
- * - text sits opposite the page in lightness, with the gap widened by contrast.
+ * Every background scale is remapped into the mode's lightness window
+ * (`[lo, hi]`), so a dark theme has only dark backgrounds and a light theme only
+ * light ones — a single text colour (opposite the page) then contrasts with all
+ * of them. The harmony rule is used set-by-set (no blending):
+ * - base group  -> primary accent
+ * - 1st harmony -> secondary / warm accent
+ * - 2nd harmony -> surface tint (falls back to the 1st harmony, then base)
  *
- * The base lightness selects the theme mode: a dark base (<50) yields dark
- * surfaces with light text, a light base (>=50) yields light surfaces with dark
- * text.
+ * The base lightness selects the mode: dark base (<50) -> dark theme, light base
+ * (>=50) -> light theme.
  */
 export const buildScalesFromGroups = (groups: PaletteGroup[], contrast: number): Scales => {
   const primaryGroup = groups.find((group) => group.base.isBase) ?? groups[0];
@@ -161,21 +192,39 @@ export const buildScalesFromGroups = (groups: PaletteGroup[], contrast: number):
   const baseHsl = primaryGroup.base.hsl;
   const isLight = baseHsl.l >= 50;
 
-  const secondary = rotateScaleHue(primary, isLight ? -30 : 30);
-
-  // page = surface[9], inset = surface[10]. Dark: index 10 darkest; light: index 10 lightest.
+  // Background lightness window. page = surface[9], inset = surface[10].
   const pageL = isLight ? 92 : 10;
+  const lo = isLight ? pageL - 14 : pageL - 6; // darkest background
+  const hi = isLight ? pageL + 6 : pageL + 14; // lightest background
+  const reverse = !isLight; // dark theme: surface[10] (inset) is the darkest stop
+
+  // Harmony sets, used distinctly (no blending).
+  const harmonyGroups = groups.filter((group) => group !== primaryGroup);
+  const secondaryGroup = harmonyGroups[0];
+  const surfaceHue = harmonyGroups[1]?.base.hsl.h ?? secondaryGroup?.base.hsl.h ?? baseHsl.h;
+
+  // Surface: variant strategy's lightness pattern, remapped into the window.
   const surfaceSat = clamp(baseHsl.s * SURFACE_SAT_FACTOR, 0, 100);
-  const surface = primary.map((_, i) => {
-    const offset = (i - 9) * SURFACE_STEP * (isLight ? 1 : -1);
-    return hexToScale(hslToHex(baseHsl.h, surfaceSat, clamp(pageL + offset, 0, 100)));
+  const surface = remapLightness(primary, lo, hi, reverse).map((L) =>
+    withHSL(surfaceHue, surfaceSat, L));
+
+  // Secondary: the harmony set's hue, desaturated, lightness remapped into the
+  // same window (dark background in a dark theme, light in a light one).
+  const secondaryBase = secondaryGroup
+    ? toRgbStrings(secondaryGroup.variants.map((stop) => stop.hex))
+    : rotateScaleHue(primary, isLight ? -30 : 30);
+  const secondaryL = remapLightness(secondaryBase, lo, hi, reverse);
+  const secondary = secondaryBase.map((value, i) => {
+    const { r, g, b } = parseScale(value);
+    const { h, s } = rgbToHsl(r, g, b);
+    return withHSL(h, s * SECONDARY_SAT_FACTOR, secondaryL[i]);
   });
 
   // Body text sits opposite the page in lightness; contrast widens the gap.
   const c = clamp(contrast, 0, 100) / 100;
   const textL = clamp(pageL + (isLight ? -1 : 1) * (18 + c * 62), 0, 100);
   const textSat = clamp(baseHsl.s * TEXT_SAT_FACTOR, 0, 100);
-  const text = hexToScale(hslToHex(baseHsl.h, textSat, textL));
+  const text = withHSL(baseHsl.h, textSat, textL);
 
   return { surface, primary, secondary, text, textDirection: isLight ? -1 : 1 };
 };
@@ -190,6 +239,10 @@ export const CONTRAST_REQUIREMENTS: ContrastPairRequirement[] = [
   // and their text with the body colour, so this pair must hold.
   { label: 'Field text on inset', foreground: 'text', background: 'surface:10', minRatio: 4.5 },
   { label: 'Field text on hover', foreground: 'text', background: 'surface:5', minRatio: 4.5 },
+  // Secondary/emphasis backgrounds are harmony-derived but remapped into the
+  // mode's lightness window, so the same text must stay readable on them.
+  { label: 'Body text on secondary background', foreground: 'text', background: 'secondary:8', minRatio: 4.5 },
+  { label: 'Body text on emphasis', foreground: 'text', background: 'secondary:6', minRatio: 4.5 },
   { label: 'Muted text on page', foreground: 'secondary:3', background: 'surface:9', minRatio: 4.5 },
   { label: 'Muted text on secondary surface', foreground: 'secondary:3', background: 'surface:8', minRatio: 4.5 },
   { label: 'Muted text on overlay', foreground: 'secondary:3', background: 'surface:7', minRatio: 4.5 },
@@ -238,7 +291,7 @@ export const buildCustomCssOverrides = (scales: Scales): Record<string, string> 
 
   return {
     '--slskd-primary-background': s(9),
-    '--slskd-secondary-background': s(8),
+    '--slskd-secondary-background': sec(8),
     '--slskd-overlay-background': s(7),
     '--slskd-tertiary-background': s(6),
     '--slskd-tertiary-border-color': `rgba(${pRgb(8)}, 0.24)`,
@@ -247,14 +300,15 @@ export const buildCustomCssOverrides = (scales: Scales): Record<string, string> 
     '--slskd-color-subtle': sec(3),
     '--slskd-hover-background': s(5),
     '--slskd-color-inset': s(10),
-    '--slskd-emphasis-background': p(6),
+    '--slskd-emphasis-background': sec(6),
     '--slskdn-accent-primary': p(5),
     '--slskdn-accent-primary-hover': p(4),
     '--slskdn-accent-primary-muted': `rgba(${pRgb(5)}, 0.18)`,
     '--slskdn-accent-primary-border': `rgba(${pRgb(5)}, 0.26)`,
-    '--slskdn-accent-warm': p(5),
-    '--slskdn-accent-warm-hover': p(4),
-    '--slskdn-accent-warm-muted': `rgba(${pRgb(5)}, 0.18)`,
+    // The warm accent is the 1st harmony set (a distinct colour, not an alias).
+    '--slskdn-accent-warm': sec(5),
+    '--slskdn-accent-warm-hover': sec(4),
+    '--slskdn-accent-warm-muted': `rgba(${secRgb(5)}, 0.18)`,
     '--slskdn-nav-background': s(9),
     '--slskdn-nav-border': `rgba(${pRgb(5)}, 0.24)`,
     '--slskdn-footer-background': s(9),
