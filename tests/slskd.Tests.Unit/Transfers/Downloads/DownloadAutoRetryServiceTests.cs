@@ -203,6 +203,48 @@ public class DownloadAutoRetryServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task LoginSweep_EnqueuesEligibleDownloads()
+    {
+        var candidates = new[]
+        {
+            CreateFailedDownload("alice", "a1.flac", 1000),
+            CreateFailedDownload("bob", "b1.flac", 1000),
+        };
+        var downloadService = CreateDownloadServiceMock(candidates, out var enqueued);
+        var service = CreateService(downloadService.Object, configuredDefault: false, perPeer: 10, global: 10);
+
+        await service.RunLoginRetrySweepAsync(CancellationToken.None);
+
+        Assert.Equal(2, enqueued.Count);
+        Assert.Contains(enqueued, call => call.Username == "alice" && call.Files.Any(f => f.Filename == "a1.flac"));
+        Assert.Contains(enqueued, call => call.Username == "bob" && call.Files.Any(f => f.Filename == "b1.flac"));
+    }
+
+    [Fact]
+    public async Task LoginSweep_NoOp_WhenAutoRetryDisabled()
+    {
+        var candidates = new[] { CreateFailedDownload("alice", "a1.flac", 1000) };
+        var downloadService = CreateDownloadServiceMock(candidates, out var enqueued);
+        var service = CreateService(downloadService.Object, configuredDefault: false, autoRetryEnabled: false);
+
+        await service.RunLoginRetrySweepAsync(CancellationToken.None);
+
+        Assert.Empty(enqueued);
+    }
+
+    [Fact]
+    public async Task LoginSweep_NoOp_WhenNotLoggedIn()
+    {
+        var candidates = new[] { CreateFailedDownload("alice", "a1.flac", 1000) };
+        var downloadService = CreateDownloadServiceMock(candidates, out var enqueued);
+        var service = CreateService(downloadService.Object, configuredDefault: false, loggedIn: false);
+
+        await service.RunLoginRetrySweepAsync(CancellationToken.None);
+
+        Assert.Empty(enqueued);
+    }
+
+    [Fact]
     public void EnableDisable_RoundTripsAndReportsStatus()
     {
         var downloadService = CreateDownloadServiceMock([], out _);
@@ -282,7 +324,8 @@ public class DownloadAutoRetryServiceTests : IDisposable
         int perPeer = 1,
         int global = 10,
         int maxAttempts = 5,
-        bool loggedIn = true)
+        bool loggedIn = true,
+        bool autoRetryEnabled = true)
     {
         var options = new slskd.Options
         {
@@ -292,6 +335,7 @@ public class DownloadAutoRetryServiceTests : IDisposable
                 {
                     AutoRetry = new slskd.Options.GlobalOptions.GlobalDownloadOptions.AutoRetryOptions
                     {
+                        Enabled = autoRetryEnabled,
                         MaxFilesPerPeerPerCycle = perPeer,
                         MaxFilesPerCycle = global,
                         MaxAttempts = maxAttempts,

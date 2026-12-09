@@ -69,6 +69,11 @@ namespace slskd.Transfers.Downloads
         // scheduled from the event handler are cancelled on graceful shutdown.
         private CancellationTokenSource? lifetimeCts;
 
+        // Single-flight guard for login-triggered sweeps. A reconnect storm can raise
+        // LoggedIn several times in quick succession; without this, each event would
+        // re-read the same failed rows and race the periodic loop for the same transfers.
+        private readonly SemaphoreSlim loginSweepGate = new(1, 1);
+
         public DownloadAutoRetryService(
             IDownloadService downloadService,
             ISoulseekClient client,
@@ -223,6 +228,7 @@ namespace slskd.Transfers.Downloads
 
             lifetimeCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             client.UserStatusChanged += Client_UserStatusChanged;
+            client.LoggedIn += Client_LoggedIn;
 
             try
             {
@@ -256,6 +262,7 @@ namespace slskd.Transfers.Downloads
             finally
             {
                 client.UserStatusChanged -= Client_UserStatusChanged;
+                client.LoggedIn -= Client_LoggedIn;
 
                 lifetimeCts?.Cancel();
                 lifetimeCts?.Dispose();
@@ -312,6 +319,60 @@ namespace slskd.Transfers.Downloads
             _ = TaskObservation.Observe(
                 RetryDownloadsForPeerAsync(args.Username, lifetimeCts?.Token ?? CancellationToken.None),
                 ex => log.Warning(ex, "[PEER-RETRY] Failed retry pass for {Username}", LoggingSanitizer.SanitizeExternalIdentifier(args.Username)));
+        }
+
+        /// <summary>
+        ///     Handles the client transitioning into a logged-in state and schedules an
+        ///     immediate retry sweep. Without this, failed downloads would only be retried on
+        ///     the next periodic scan, and the peer-online trigger never fires for peers the
+        ///     server does not push presence for (the common case for download peers). This is
+        ///     the readiness-gated behavior that makes the wishlist background service reliable.
+        /// </summary>
+        private void Client_LoggedIn(object? sender, EventArgs e)
+        {
+            _ = TaskObservation.Observe(
+                RunLoginRetrySweepAsync(lifetimeCts?.Token ?? CancellationToken.None),
+                ex => log.Warning(ex, "[AUTO-RETRY] Failed login-triggered retry sweep"));
+        }
+
+        /// <summary>
+        ///     Runs a single retry sweep triggered by a successful login, mirroring the periodic
+        ///     scan. Serialized via <see cref="loginSweepGate"/> so repeated reconnects cannot
+        ///     stack overlapping sweeps.
+        /// </summary>
+        internal async Task RunLoginRetrySweepAsync(CancellationToken cancellationToken)
+        {
+            var opts = options.CurrentValue?.Global?.Download?.AutoRetry;
+            if (opts?.Enabled != true)
+            {
+                return;
+            }
+
+            // Match the wishlist's readiness gate: only sweep once fully connected and logged in.
+            if (!IsClientReady())
+            {
+                return;
+            }
+
+            if (!loginSweepGate.Wait(0))
+            {
+                // A sweep is already running; this login can rely on that one.
+                return;
+            }
+
+            try
+            {
+                log.Information("[AUTO-RETRY] Client logged in; running login-triggered retry sweep");
+                await RetryFailedDownloadsAsync(opts, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Service is shutting down; nothing to do.
+            }
+            finally
+            {
+                loginSweepGate.Release();
+            }
         }
 
         // Soulseek usernames are short, printable identifiers. Guard length and control
