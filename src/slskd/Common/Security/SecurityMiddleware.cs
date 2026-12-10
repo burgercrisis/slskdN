@@ -9,8 +9,10 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -264,7 +266,7 @@ public sealed class SecurityMiddleware
             // NetworkGuard message-size cap: large but authenticated API bodies (for example a bulk
             // download enqueue of a large folder) are instead bounded by Kestrel's Web.MaxRequestBodySize.
             // Untrusted surfaces (mesh gateway /mesh/http, federation, overlay) are not exempt and keep the cap.
-            if (!IsBodySizeExempt(path, context.User) && context.Request.ContentLength > _networkGuard?.MaxMessageSize)
+            if (context.Request.ContentLength > _networkGuard?.MaxMessageSize && !await IsBodySizeExemptAsync(path, context).ConfigureAwait(false))
             {
                 _logger.LogWarning("Request body too large from {Ip}: {Size}", remoteIp, context.Request.ContentLength);
                 _violationTracker?.RecordIpViolation(remoteIp, ViolationType.InvalidMessage, "Body too large");
@@ -306,7 +308,8 @@ public sealed class SecurityMiddleware
     /// <summary>
     /// Normalize the configured body-size exempt prefixes into a stable, comparable form.
     /// Empty/whitespace entries are dropped; each prefix is given a leading slash and no trailing slash.
-    /// Falls back to the default set when nothing usable is supplied.
+    /// A null list falls back to the default set; a non-null list that normalizes to empty
+    /// (including an explicitly empty list) means "no exemptions" (fail closed).
     /// </summary>
     private static IReadOnlyList<string> NormalizePrefixes(IEnumerable<string>? prefixes)
     {
@@ -377,13 +380,50 @@ public sealed class SecurityMiddleware
     /// segment-aware so that a prefix like <c>/api</c> matches <c>/api</c> and <c>/api/...</c>
     /// but not an unrelated <c>/apix</c> path.
     /// </summary>
-    private bool IsBodySizeExempt(string path, System.Security.Claims.ClaimsPrincipal? user)
+    private async Task<bool> IsBodySizeExemptAsync(string path, HttpContext context)
     {
-        if (string.IsNullOrEmpty(path) || user?.Identity?.IsAuthenticated != true)
+        if (string.IsNullOrEmpty(path) || !MatchesBodySizeExemptPrefix(path))
         {
             return false;
         }
 
+        if (context.User?.Identity?.IsAuthenticated == true)
+        {
+            return true;
+        }
+
+        // This middleware intentionally runs before UseAuthentication in the production
+        // pipeline (raw-path traversal protection), so context.User is still anonymous
+        // here. Authenticate on demand - only for oversized requests on an exempt
+        // prefix - using the default authenticate scheme. AuthenticateAsync issues no
+        // challenge and sets no cookies; downstream UseAuthentication will authenticate
+        // again as usual. Fail closed if authentication cannot be established.
+        try
+        {
+            // RequestServices itself can throw in minimal hosts (e.g. DefaultHttpContext
+            // with no service provider set), so resolution stays inside the try.
+            var authenticationService = context.RequestServices.GetService<IAuthenticationService>();
+            if (authenticationService == null)
+            {
+                return false;
+            }
+
+            var result = await authenticationService.AuthenticateAsync(context, null).ConfigureAwait(false);
+            return result.Succeeded && result.Principal?.Identity?.IsAuthenticated == true;
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "[SecurityMiddleware] Authentication attempt for body-size exemption failed");
+            return false;
+        }
+    }
+
+    private bool MatchesBodySizeExemptPrefix(string path)
+    {
         var relativePath = StripUrlBase(path);
 
         foreach (var prefix in _bodySizeExemptPrefixes)
@@ -600,7 +640,9 @@ public static class SecurityMiddlewareExtensions
 {
     /// <summary>
     /// Add security middleware to the application pipeline.
-    /// Should be added early in the pipeline, before authentication.
+    /// Should be added early in the pipeline, before authentication (so raw-path traversal
+    /// checks run on the unrewritten path). The body-size exemption therefore authenticates
+    /// on demand via <see cref="IAuthenticationService"/> for oversized exempt-prefix requests.
     /// </summary>
     public static IApplicationBuilder UseSecurityMiddleware(this IApplicationBuilder app)
     {

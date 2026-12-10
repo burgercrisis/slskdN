@@ -163,6 +163,45 @@ describe('Search Response actions', () => {
     });
   });
 
+  it('defers auto Find More Files while hidden and resumes when visible', async () => {
+    getDirectoryContents.mockReset();
+    getDirectoryContents.mockResolvedValue([
+      { name: 'Dir', files: [{ filename: 'extra.flac', size: 40 }] },
+    ]);
+
+    let hidden = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    try {
+      render(
+        <MemoryRouter>
+          <Response
+            autoFindMoreFiles
+            response={{
+              files: [
+                { filename: 'Dir/a.flac', size: 10 },
+                { filename: 'Other/b.flac', size: 20 },
+              ],
+              hasFreeUploadSlot: true,
+              lockedFiles: [],
+              username: 'alice',
+            }}
+            searchId="search-1"
+          />
+        </MemoryRouter>,
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(getDirectoryContents).not.toHaveBeenCalled();
+
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      await waitFor(() => expect(getDirectoryContents).toHaveBeenCalledTimes(2));
+    } finally {
+      delete document.hidden;
+    }
+  });
+
   it('does not auto-run Find More Files when disabled', async () => {
     getDirectoryContents.mockReset();
 

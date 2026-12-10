@@ -3,8 +3,11 @@
 // </copyright>
 namespace slskd.Tests.Unit.Common.Security;
 
+using System;
 using System.Net;
+using System.Security.Claims;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using slskd.Common.Security;
@@ -33,7 +36,10 @@ public class SecurityMiddlewareBodySizeTests
         };
     }
 
-    private static DefaultHttpContext CreateContext(string path, long contentLength)
+    private static ClaimsPrincipal AuthenticatedPrincipal()
+        => new(new ClaimsIdentity([new Claim(ClaimTypes.Name, "test")], authenticationType: "TestScheme"));
+
+    private static DefaultHttpContext CreateContext(string path, long contentLength, bool authenticated = false)
     {
         var context = new DefaultHttpContext
         {
@@ -44,6 +50,11 @@ public class SecurityMiddlewareBodySizeTests
             },
         };
         context.Connection.RemoteIpAddress = PublicIp;
+        if (authenticated)
+        {
+            context.User = AuthenticatedPrincipal();
+        }
+
         return context;
     }
 
@@ -51,7 +62,9 @@ public class SecurityMiddlewareBodySizeTests
         string path,
         long contentLength,
         string? urlBase = null,
-        string[]? exemptPrefixes = null)
+        string[]? exemptPrefixes = null,
+        bool authenticated = false,
+        IAuthenticationService? authenticationService = null)
     {
         var recorder = new NextRecorder();
         using var networkGuard = new NetworkGuard(NullLogger<NetworkGuard>.Instance);
@@ -61,17 +74,47 @@ public class SecurityMiddlewareBodySizeTests
             networkGuard,
             bodySizeExemptPrefixes: exemptPrefixes,
             urlBase: urlBase);
-        var context = CreateContext(path, contentLength);
+        var context = CreateContext(path, contentLength, authenticated);
+        if (authenticationService != null)
+        {
+            context.RequestServices = new StubServiceProvider(authenticationService);
+        }
 
         await middleware.InvokeAsync(context);
 
         return (recorder.Called, context.Response.StatusCode);
     }
 
+    private sealed class StubServiceProvider(IAuthenticationService authenticationService) : IServiceProvider
+    {
+        public object? GetService(Type serviceType)
+            => serviceType == typeof(IAuthenticationService) ? authenticationService : null;
+    }
+
+    private sealed class StubAuthenticationService(bool succeed) : IAuthenticationService
+    {
+        public Task<AuthenticateResult> AuthenticateAsync(HttpContext context, string? scheme)
+            => Task.FromResult(succeed
+                ? AuthenticateResult.Success(new AuthenticationTicket(AuthenticatedPrincipal(), "TestScheme"))
+                : AuthenticateResult.Fail("test authentication failed"));
+
+        public Task ChallengeAsync(HttpContext context, string? scheme, AuthenticationProperties? properties)
+            => Task.CompletedTask;
+
+        public Task ForbidAsync(HttpContext context, string? scheme, AuthenticationProperties? properties)
+            => Task.CompletedTask;
+
+        public Task SignInAsync(HttpContext context, string? scheme, ClaimsPrincipal principal, AuthenticationProperties? properties)
+            => Task.CompletedTask;
+
+        public Task SignOutAsync(HttpContext context, string? scheme, AuthenticationProperties? properties)
+            => Task.CompletedTask;
+    }
+
     [Fact]
     public async Task InvokeAsync_ExemptApiPath_LargeBody_CallsNext()
     {
-        var (nextCalled, statusCode) = await InvokeAsync("/api/v0/transfers/downloads/someuser", LargeBody);
+        var (nextCalled, statusCode) = await InvokeAsync("/api/v0/transfers/downloads/someuser", LargeBody, authenticated: true);
 
         Assert.True(nextCalled);
         Assert.NotEqual(StatusCodes.Status413PayloadTooLarge, statusCode);
@@ -98,7 +141,7 @@ public class SecurityMiddlewareBodySizeTests
     [Fact]
     public async Task InvokeAsync_ExemptApiPath_WithUrlBase_LargeBody_CallsNext()
     {
-        var (nextCalled, statusCode) = await InvokeAsync("/slskd/api/v0/transfers/downloads/someuser", LargeBody, urlBase: "/slskd");
+        var (nextCalled, statusCode) = await InvokeAsync("/slskd/api/v0/transfers/downloads/someuser", LargeBody, urlBase: "/slskd", authenticated: true);
 
         Assert.True(nextCalled);
         Assert.NotEqual(StatusCodes.Status413PayloadTooLarge, statusCode);
@@ -125,10 +168,45 @@ public class SecurityMiddlewareBodySizeTests
     [Fact]
     public async Task InvokeAsync_CustomExemptPrefix_LargeBody_CallsNext()
     {
-        var (nextCalled, statusCode) = await InvokeAsync("/internal/bulk", LargeBody, exemptPrefixes: new[] { "/api", "/internal" });
+        var (nextCalled, statusCode) = await InvokeAsync("/internal/bulk", LargeBody, exemptPrefixes: new[] { "/api", "/internal" }, authenticated: true);
 
         Assert.True(nextCalled);
         Assert.NotEqual(StatusCodes.Status413PayloadTooLarge, statusCode);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_ExemptApiPath_Unauthenticated_LargeBody_Returns413()
+    {
+        var (nextCalled, statusCode) = await InvokeAsync("/api/v0/transfers/downloads/someuser", LargeBody);
+
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status413PayloadTooLarge, statusCode);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_ExemptApiPath_AuthenticatesViaService_LargeBody_CallsNext()
+    {
+        // Production pipeline runs SecurityMiddleware before UseAuthentication, so
+        // context.User is anonymous; the exemption must authenticate on demand.
+        var (nextCalled, statusCode) = await InvokeAsync(
+            "/api/v0/transfers/downloads/someuser",
+            LargeBody,
+            authenticationService: new StubAuthenticationService(succeed: true));
+
+        Assert.True(nextCalled);
+        Assert.NotEqual(StatusCodes.Status413PayloadTooLarge, statusCode);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_ExemptApiPath_AuthenticationServiceFails_LargeBody_Returns413()
+    {
+        var (nextCalled, statusCode) = await InvokeAsync(
+            "/api/v0/transfers/downloads/someuser",
+            LargeBody,
+            authenticationService: new StubAuthenticationService(succeed: false));
+
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status413PayloadTooLarge, statusCode);
     }
 
     [Fact]

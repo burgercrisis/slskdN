@@ -201,12 +201,30 @@ class Response extends Component {
       tree: buildTree(this.props.response),
     };
     this.responseSignature = getResponseSignature(this.props.response);
-    this.autoFetchStarted = false;
+    this.fetchedDirectories = new Set();
+    this.autoFetchInFlight = false;
+    this.autoFetchCancelled = false;
   }
 
   componentDidMount() {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.handleAutoFetchVisibilityChange);
+    }
     this.maybeAutoFetchDirectories();
   }
+
+  componentWillUnmount() {
+    this.autoFetchCancelled = true;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleAutoFetchVisibilityChange);
+    }
+  }
+
+  handleAutoFetchVisibilityChange = () => {
+    if (typeof document === 'undefined' || !document.hidden) {
+      this.maybeAutoFetchDirectories();
+    }
+  };
 
   localize = (source, parameters) => this.props.locale.t(source, parameters);
 
@@ -255,33 +273,50 @@ class Response extends Component {
   }
 
   maybeAutoFetchDirectories = () => {
-    if (!this.props.autoFindMoreFiles || this.autoFetchStarted) {
+    if (!this.props.autoFindMoreFiles || this.autoFetchInFlight || this.autoFetchCancelled) {
       return;
     }
 
-    const directories = Object.keys(this.state.tree || {});
+    // Defer (do not abandon) while the tab is hidden: the visibilitychange handler
+    // and componentDidUpdate re-invoke this when the tab becomes visible again.
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+
+    const username = this.props.response.username;
+    const directories = Object.keys(this.state.tree || {}).filter(
+      (directory) => !this.fetchedDirectories.has(`${username}\u0000${directory}`),
+    );
     if (directories.length === 0) {
       return;
     }
 
-    this.autoFetchStarted = true;
-    const username = this.props.response.username;
+    this.autoFetchInFlight = true;
 
     (async () => {
-      for (const directory of directories) {
-        // Skip while the tab is hidden to avoid background network bursts.
-        if (typeof document !== 'undefined' && document.hidden) {
-          break;
+      try {
+        for (const directory of directories) {
+          if (this.autoFetchCancelled || (typeof document !== 'undefined' && document.hidden)) {
+            break;
+          }
+          // Acquire a global slot so many Response components cannot all browse at once.
+          await acquireAutoFetchSlot();
+          try {
+            // Re-check after queueing for a slot: the tab may have hidden, or this
+            // component may have unmounted, while waiting.
+            if (this.autoFetchCancelled || (typeof document !== 'undefined' && document.hidden)) {
+              break;
+            }
+            this.fetchedDirectories.add(`${username}\u0000${directory}`);
+            // sequential so each result lands in the tree before the next read
+            // eslint-disable-next-line no-await-in-loop
+            await this.getFullDirectory(username, directory);
+          } finally {
+            releaseAutoFetchSlot();
+          }
         }
-        // Acquire a global slot so many Response components cannot all browse at once.
-        await acquireAutoFetchSlot();
-        try {
-          // sequential so each result lands in the tree before the next read
-          // eslint-disable-next-line no-await-in-loop
-          await this.getFullDirectory(username, directory);
-        } finally {
-          releaseAutoFetchSlot();
-        }
+      } finally {
+        this.autoFetchInFlight = false;
       }
     })();
   };

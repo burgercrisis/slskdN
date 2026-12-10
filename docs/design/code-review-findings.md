@@ -70,3 +70,27 @@ scope / high risk-to-benefit for this pass).
 
 Deferred items are all either large/risky refactors (25, 26, 33, 34, 37, 39, 20) or
 low-impact/negligible (8, 9, 28) and are documented for a dedicated follow-up pass.
+
+## Follow-up verification (2026-12-10)
+
+Re-audit of the ✅ items found three defects in the fixes themselves, now corrected:
+
+- #3: the auth-gated exemption was unreachable in production — the security middleware
+  runs before `UseAuthentication`, so `context.User` was always anonymous. It now
+  authenticates on demand (default scheme, fail-closed) for oversized requests on an
+  exempt prefix; unit and integration tests were updated to cover both paths.
+- #19: the hidden-tab skip permanently abandoned the remaining directories for a
+  search response. Auto-fetch now defers while hidden and resumes on
+  `visibilitychange` / next update, tracking fetched directories per component.
+- #15: `guardScales` reported ratios/`allPass` from intermediate states, so a later
+  background nudge could break an earlier pair while the report still claimed a pass.
+  The report is now recomputed from the final scales, and `adjustment.before` records
+  the current value at adjustment time.
+
+Also closed in the same pass: residual unsanitized peer values in
+`DownloadAutoRetryService` failure logs (#12 follow-through), a
+`CancellationTokenSource` dispose race on service shutdown (#10 follow-through), and
+`hexToRgb` accepting partially-valid hex via `parseInt` (#31 follow-through; 4-digit
+hex is now expanded). The remaining assessments stand — in particular #5's SQL
+pushdown still materially reduces streamed candidates; an index-seek variant would
+require a collation index and was judged disproportionate.

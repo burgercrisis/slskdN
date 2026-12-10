@@ -5,7 +5,10 @@ namespace slskd.Tests.Integration.Security;
 
 using System.Net;
 using System.Net.Http;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -13,6 +16,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using slskd.Common.Security;
 using Xunit;
 
@@ -249,10 +253,18 @@ public class SecurityTestWebApplicationFactory : IDisposable
                     services.AddSingleton<IStartupFilter>(new RemoteIpStartupFilter());
                     services.AddSlskdnSecurity(context.Configuration);
                     services.AddRouting();
+                    services.AddAuthentication(options =>
+                    {
+                        options.DefaultAuthenticateScheme = "TestScheme";
+                        options.DefaultScheme = "TestScheme";
+                    }).AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>("TestScheme", _ => { });
                 });
                 webBuilder.Configure(app =>
                 {
+                    // Production order: security middleware first, authentication after.
+                    // The body-size exemption must authenticate on demand in this position.
                     app.UseSlskdnSecurity();
+                    app.UseAuthentication();
                     app.UseRouting();
                     app.UseEndpoints(endpoints =>
                     {
@@ -277,6 +289,24 @@ public class SecurityTestWebApplicationFactory : IDisposable
         _client?.Dispose();
         _server?.Dispose();
         _host?.Dispose();
+    }
+}
+
+/// <summary>
+/// Test authentication handler that always succeeds, standing in for the production
+/// API-key/JWT (or passthrough) scheme.
+/// </summary>
+internal sealed class TestAuthenticationHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var principal = new ClaimsPrincipal(
+            new ClaimsIdentity([new Claim(ClaimTypes.Name, "test")], authenticationType: Scheme.Name));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
     }
 }
 

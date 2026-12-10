@@ -121,11 +121,18 @@ public class DownloadAutoRetryServiceTests : IDisposable
         // Both peers are within the debounce window, so both entries are retained.
         Assert.Equal(2, map.Count);
 
-        // Age every entry past the debounce window and fire a new event; pruning drops them.
+        // Age every entry past the debounce window and fire a new event; pruning drops
+        // them. Pruning only runs once the map grows past its 64-entry floor (to avoid
+        // an O(n) sweep per event during reconnect bursts), so seed past the floor.
         var stale = DateTime.UtcNow.AddHours(-1);
         foreach (var key in map.Keys.ToList())
         {
             map[key] = stale;
+        }
+
+        for (var i = 0; i < 70; i++)
+        {
+            map[$"peer{i}"] = stale;
         }
 
         InvokeUserStatusChanged(service, "carol", UserPresence.Online);
@@ -386,6 +393,11 @@ public class DownloadAutoRetryServiceTests : IDisposable
             .Returns((DateTime cutoff, string? username, CancellationToken ct) =>
                 ToAsync(items.Where(c => username == null || string.Equals(c.Username, username, StringComparison.OrdinalIgnoreCase))));
 
+        // The periodic/login sweep path calls the two-argument overload.
+        downloadService
+            .Setup(s => s.StreamAutoRetryCandidatesAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .Returns((DateTime cutoff, CancellationToken ct) => ToAsync(items));
+
         downloadService
             .Setup(s => s.EnqueueAsync(It.IsAny<string>(), It.IsAny<IEnumerable<DownloadEnqueueRequest>>(), It.IsAny<CancellationToken>()))
             .Returns((string username, IEnumerable<DownloadEnqueueRequest> files, CancellationToken ct) =>
@@ -435,6 +447,15 @@ public class DownloadAutoRetryServiceTests : IDisposable
 
     private static void InvokeUserStatusChanged(DownloadAutoRetryService service, string username, UserPresence presence)
     {
+        // The handler is only subscribed after ExecuteAsync assigns the lifetime token
+        // source; model that running state for the directly-invoked handler.
+        var lifetimeField = typeof(DownloadAutoRetryService).GetField("lifetimeCts", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("lifetimeCts was not found.");
+        if (lifetimeField.GetValue(service) == null)
+        {
+            lifetimeField.SetValue(service, new CancellationTokenSource());
+        }
+
         var method = typeof(DownloadAutoRetryService).GetMethod("Client_UserStatusChanged", BindingFlags.NonPublic | BindingFlags.Instance)
             ?? throw new InvalidOperationException("Client_UserStatusChanged was not found.");
         method.Invoke(service, [null, new UserStatus(username, presence, false)]);

@@ -4,6 +4,7 @@ import {
   generateVariants,
   hexToHsl,
   hexToOkLch,
+  hexToRgb,
   hslToHex,
   HarmonyRule,
   okLchToHex,
@@ -16,6 +17,23 @@ describe('HSL <-> hex round-trip', () => {
   ])('round-trips %s', (hex) => {
     const { h, s, l } = hexToHsl(hex);
     expect(hslToHex(h, s, l).toLowerCase()).toBe(hex.toLowerCase());
+  });
+});
+
+describe('hexToRgb', () => {
+  it('expands #RGB and #RGBA (ignoring alpha)', () => {
+    expect(hexToRgb('#f08')).toEqual({ r: 255, g: 0, b: 136 });
+    expect(hexToRgb('#f088')).toEqual({ r: 255, g: 0, b: 136 });
+  });
+
+  it('ignores alpha in #RRGGBBAA', () => {
+    expect(hexToRgb('#ff0080cc')).toEqual({ r: 255, g: 0, b: 128 });
+  });
+
+  it('rejects malformed lengths and non-hex characters', () => {
+    expect(hexToRgb('#12345')).toEqual({ r: 0, g: 0, b: 0 });
+    expect(hexToRgb('#12zz45')).toEqual({ r: 0, g: 0, b: 0 });
+    expect(hexToRgb('#gggggg')).toEqual({ r: 0, g: 0, b: 0 });
   });
 });
 

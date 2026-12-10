@@ -90,4 +90,58 @@ describe('guardScales', () => {
       expect(adjustment.afterRatio).toBeGreaterThanOrEqual(adjustment.beforeRatio);
     }
   });
+
+  it('nudges the background when the foreground is fixed', () => {
+    const scales: Scales = {
+      surface: Array(11).fill('128 128 128'),
+      primary: Array(11).fill('128 128 128'),
+      secondary: Array(11).fill('128 128 128'),
+      text: '0 0 0',
+      textDirection: 1,
+    };
+    const result = guardScales(scales, [
+      { label: 'Fixed on page', foreground: 'color', background: 'surface:9', minRatio: 4.5 },
+    ]);
+    expect(result.allPass).toBe(true);
+    expect(result.scales.surface[9]).not.toBe('128 128 128');
+    expect(result.adjustments).toHaveLength(1);
+    expect(result.adjustments[0].after).toBe(result.scales.surface[9]);
+  });
+
+  it('reports final ratios truthfully when a later background nudge breaks an earlier pair', () => {
+    const scales: Scales = {
+      surface: Array(11).fill('255 255 255'),
+      primary: Array(11).fill('128 128 128'),
+      secondary: Array(11).fill('128 128 128'),
+      text: '0 0 0',
+      textDirection: 1,
+    };
+    const result = guardScales(scales, [
+      { label: 'Text on page', foreground: 'text', background: 'surface:9', minRatio: 4.5 },
+      { label: 'Fixed on page', foreground: 'color', background: 'surface:9', minRatio: 4.5 },
+    ]);
+    // The fixed-foreground pair passes by darkening surface:9, which drops black
+    // text on it below 4.5:1. The report must describe the final scales.
+    expect(result.report[1].pass).toBe(true);
+    expect(result.report[0].pass).toBe(false);
+    expect(result.report[0].ratio).toBeLessThan(4.5);
+    expect(result.allPass).toBe(false);
+  });
+
+  it('records the current value as adjustment.before when a reference is adjusted twice', () => {
+    const scales: Scales = {
+      surface: Array(11).fill('40 40 40'),
+      primary: Array(11).fill('128 128 128'),
+      secondary: Array(11).fill('128 128 128'),
+      text: '90 90 90',
+      textDirection: 1,
+    };
+    scales.surface[8] = '120 120 120';
+    const result = guardScales(scales, [
+      { label: 'one', foreground: 'text', background: 'surface:9', minRatio: 4.5 },
+      { label: 'two', foreground: 'text', background: 'surface:8', minRatio: 4.5 },
+    ]);
+    expect(result.adjustments.length).toBeGreaterThanOrEqual(2);
+    expect(result.adjustments[1].before).toBe(result.adjustments[0].after);
+  });
 });

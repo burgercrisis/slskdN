@@ -240,35 +240,37 @@ export const guardScales = (
       const result = adjustLightnessForContrast(foreground, background, requirement.minRatio, options);
       foreground = result.color;
       finalRatio = result.ratio;
-        if (result.adjusted) {
-            setColor(requirement.foreground, foreground);
-            adjustments.push({
-                label: requirement.label,
-                before: resolveColor(requirement.foreground, scales),
-                after: foreground,
-                beforeRatio,
-                afterRatio: finalRatio,
-                deltaL: result.deltaL,
-            });
-        }
+      if (result.adjusted) {
+        const before = resolveColor(requirement.foreground, next);
+        setColor(requirement.foreground, foreground);
+        adjustments.push({
+          label: requirement.label,
+          before,
+          after: foreground,
+          beforeRatio,
+          afterRatio: finalRatio,
+          deltaL: result.deltaL,
+        });
+      }
     }
 
     // Fallback: if the foreground is fixed or could not reach the target alone, nudge the
     // background (when it is a scale colour) the other way, per the documented contract.
     if (finalRatio < requirement.minRatio && isAdjustable(requirement.background)) {
-        const bgResult = adjustLightnessForContrast(background, foreground, requirement.minRatio);
-        if (bgResult.adjusted) {
-            setColor(requirement.background, bgResult.color);
-            adjustments.push({
-                label: requirement.label,
-                before: resolveColor(requirement.background, scales),
-                after: bgResult.color,
-                beforeRatio,
-                afterRatio: bgResult.ratio,
-                deltaL: bgResult.deltaL,
-            });
-            finalRatio = bgResult.ratio;
-        }
+      const bgResult = adjustLightnessForContrast(background, foreground, requirement.minRatio);
+      if (bgResult.adjusted) {
+        const before = resolveColor(requirement.background, next);
+        setColor(requirement.background, bgResult.color);
+        adjustments.push({
+          label: requirement.label,
+          before,
+          after: bgResult.color,
+          beforeRatio,
+          afterRatio: bgResult.ratio,
+          deltaL: bgResult.deltaL,
+        });
+        finalRatio = bgResult.ratio;
+      }
     }
 
     report.push({
@@ -279,6 +281,18 @@ export const guardScales = (
       minRatio: requirement.minRatio,
       pass: finalRatio >= requirement.minRatio,
     });
+  }
+
+  // Later requirements may have mutated entries shared with earlier pairs (for
+  // example a background nudge). Recompute the report from the final scales so
+  // ratios and allPass describe the returned scales, not intermediate states.
+  for (const entry of report) {
+    const ratio = contrastRatio(
+      parseScaleColor(resolveColor(entry.foreground, next)),
+      parseScaleColor(resolveColor(entry.background, next)),
+    );
+    entry.ratio = ratio;
+    entry.pass = ratio >= entry.minRatio;
   }
 
   return {

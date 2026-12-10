@@ -71,7 +71,9 @@ namespace slskd.Transfers.Downloads
 
         // Single-flight guard for login-triggered sweeps. A reconnect storm can raise
         // LoggedIn several times in quick succession; without this, each event would
-        // re-read the same failed rows and race the periodic loop for the same transfers.
+        // re-read the same failed rows and stack overlapping login sweeps. (The periodic
+        // and peer-online passes run separately; the retriedIds TryAdd claim in the
+        // enqueue loops prevents double-enqueue across passes.)
         private readonly SemaphoreSlim loginSweepGate = new(1, 1);
 
         public DownloadAutoRetryService(
@@ -250,7 +252,7 @@ namespace slskd.Transfers.Downloads
                     }
                     catch (Exception ex)
                     {
-                        log.Error(ex, "[AUTO-RETRY] Error during auto-retry cycle: {Message}", ex.Message);
+                        log.Error(ex, "[AUTO-RETRY] Error during auto-retry cycle: {Message}", LoggingSanitizer.SanitizeExternalIdentifier(ex.Message));
                     }
 
                     await Task.Delay(TimeSpan.FromSeconds(intervalSeconds), stoppingToken);
@@ -265,7 +267,12 @@ namespace slskd.Transfers.Downloads
                 client.LoggedIn -= Client_LoggedIn;
 
                 lifetimeCts?.Cancel();
-                lifetimeCts?.Dispose();
+
+                // Intentionally do not dispose lifetimeCts: fire-and-forget passes handed
+                // its token may still register on it while unwinding after cancellation,
+                // and registering on a disposed source throws ObjectDisposedException.
+                // This source is created once per service lifetime, so leaving it for
+                // collection is harmless.
                 lifetimeCts = null;
             }
 
@@ -316,8 +323,16 @@ namespace slskd.Transfers.Downloads
             // not consume this peer's debounce window.
             LastPeerOnlineAt = now;
 
+            var lifetime = lifetimeCts;
+            if (lifetime == null)
+            {
+                // Service is starting/stopping; there is no lifetime token to tie this
+                // pass to, so drop it rather than run an uncancellable pass.
+                return;
+            }
+
             _ = TaskObservation.Observe(
-                RetryDownloadsForPeerAsync(args.Username, lifetimeCts?.Token ?? CancellationToken.None),
+                RetryDownloadsForPeerAsync(args.Username, lifetime.Token),
                 ex => log.Warning(ex, "[PEER-RETRY] Failed retry pass for {Username}", LoggingSanitizer.SanitizeExternalIdentifier(args.Username)));
         }
 
@@ -330,8 +345,14 @@ namespace slskd.Transfers.Downloads
         /// </summary>
         private void Client_LoggedIn(object? sender, EventArgs e)
         {
+            var lifetime = lifetimeCts;
+            if (lifetime == null)
+            {
+                return;
+            }
+
             _ = TaskObservation.Observe(
-                RunLoginRetrySweepAsync(lifetimeCts?.Token ?? CancellationToken.None),
+                RunLoginRetrySweepAsync(lifetime.Token),
                 ex => log.Warning(ex, "[AUTO-RETRY] Failed login-triggered retry sweep"));
         }
 
@@ -527,7 +548,7 @@ namespace slskd.Transfers.Downloads
                     }
                     catch (Exception ex)
                     {
-                        log.Warning(ex, "[PEER-RETRY] Failed to re-enqueue from {Username}: {Message}", targetUsername, ex.Message);
+                        log.Warning(ex, "[PEER-RETRY] Failed to re-enqueue from {Username}: {Message}", LoggingSanitizer.SanitizeExternalIdentifier(targetUsername), LoggingSanitizer.SanitizeExternalIdentifier(ex.Message));
 
                         // Remove from retried set so a later pass can try again.
                         foreach (var target in eligible)
@@ -543,7 +564,7 @@ namespace slskd.Transfers.Downloads
                 {
                     log.Information(
                         "[PEER-RETRY] Peer {Username} came online; re-queued {Count} failed download(s)",
-                        username,
+                        LoggingSanitizer.SanitizeExternalIdentifier(username),
                         requeued);
                 }
             }
@@ -674,7 +695,7 @@ namespace slskd.Transfers.Downloads
                 }
                 catch (Exception ex)
                 {
-                    log.Warning(ex, "[AUTO-RETRY] Failed to re-enqueue from {Username}: {Message}", username, ex.Message);
+                    log.Warning(ex, "[AUTO-RETRY] Failed to re-enqueue from {Username}: {Message}", LoggingSanitizer.SanitizeExternalIdentifier(username), LoggingSanitizer.SanitizeExternalIdentifier(ex.Message));
 
                     // Remove from retried set so we'll attempt again next cycle.
                     foreach (var target in eligible)
@@ -740,7 +761,7 @@ namespace slskd.Transfers.Downloads
             }
             catch (InvalidOperationException ex) when (ex.Message.Contains("Search rate limit exceeded", StringComparison.OrdinalIgnoreCase))
             {
-                log.Information("[AUTO-RETRY] Alternative-source search budget exhausted; using original source for {Filename}", failed.Filename);
+                log.Information("[AUTO-RETRY] Alternative-source search budget exhausted; using original source for {Filename}", LoggingSanitizer.SanitizeFilePath(failed.Filename));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -748,7 +769,7 @@ namespace slskd.Transfers.Downloads
             }
             catch (Exception ex)
             {
-                log.Debug(ex, "[AUTO-RETRY] Alternative-source search failed for {Filename}: {Message}", failed.Filename, ex.Message);
+                log.Debug(ex, "[AUTO-RETRY] Alternative-source search failed for {Filename}: {Message}", LoggingSanitizer.SanitizeFilePath(failed.Filename), LoggingSanitizer.SanitizeExternalIdentifier(ex.Message));
             }
 
             return RetryTarget.Original(failed, usedNetworkSearch);
@@ -806,7 +827,7 @@ namespace slskd.Transfers.Downloads
             }
             catch (Exception ex)
             {
-                log.Debug(ex, "[AUTO-RETRY] Local alternate-source lookup failed for {Filename}: {Message}", failed.Filename, ex.Message);
+                log.Debug(ex, "[AUTO-RETRY] Local alternate-source lookup failed for {Filename}: {Message}", LoggingSanitizer.SanitizeFilePath(failed.Filename), LoggingSanitizer.SanitizeExternalIdentifier(ex.Message));
                 return null;
             }
         }
