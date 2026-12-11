@@ -655,17 +655,19 @@ public static class SecurityMiddlewareExtensions
         var paranoidMode = serviceProvider.GetService<ParanoidMode>();
         var eventSink = serviceProvider.GetService<ISecurityEventSink>();
 
-        // Body-size cap exemptions and the configured URL base (used to strip the mount prefix when
-        // matching exempt path prefixes). Both are optional so the middleware still works in minimal hosts.
-        var bodySizeExemptPrefixes = serviceProvider.GetService<IOptions<SecurityOptions>>()?.Value?.NetworkGuard?.BodySizeExemptPrefixes;
-        var urlBase = serviceProvider.GetService<IOptionsMonitor<slskd.Options>>()?.CurrentValue?.Web?.UrlBase;
-
         // Create middleware instance directly - this ensures it's constructed and we can catch any exceptions
-        // Use a factory pattern to create middleware per request
+        // Use a factory pattern to create middleware per request. Options are resolved per
+        // request (inside the factory) so configuration reloads take effect; the middleware
+        // constructor already runs per request, so this adds no meaningful cost. Both options
+        // are optional so the middleware still works in minimal hosts; the URL base is used to
+        // strip the mount prefix when matching exempt path prefixes.
         return app.Use(async (context, next) =>
         {
             try
             {
+                var bodySizeExemptPrefixes = serviceProvider.GetService<IOptions<SecurityOptions>>()?.Value?.NetworkGuard?.BodySizeExemptPrefixes;
+                var urlBase = serviceProvider.GetService<IOptionsMonitor<slskd.Options>>()?.CurrentValue?.Web?.UrlBase;
+
                 var middleware = new SecurityMiddleware(
                     next,
                     logger,

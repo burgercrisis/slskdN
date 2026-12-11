@@ -42,7 +42,7 @@ scope / high risk-to-benefit for this pass).
 
 | # | Finding | Location | Status |
 |---|---------|----------|--------|
-| 21 | Options read at construction; runtime changes ignored | SecurityMiddleware.cs | ✖ false positive — factory reads `IOptions`/`IOptionsMonitor` per request |
+| 21 | Options read at construction; runtime changes ignored | SecurityMiddleware.cs | ✅ factory now resolves `IOptions`/`IOptionsMonitor` per request (the earlier "false positive" disposition was incorrect: the values were captured once at pipeline build) |
 | 22 | Debounce map fully pruned per online event O(n²) burst | DownloadAutoRetryService.cs | ✅ prune only above a 64-entry floor |
 | 23 | Module-level cache `cachedCustomConfig` | themes.js | ✖ intentional memoization keyed by config reference |
 | 24 | Module-level TTL cache/in-flight `useWishlistItemMatch` | useWishlistItemMatch.js | ✖ intentional short-TTL cache |
@@ -64,8 +64,8 @@ scope / high risk-to-benefit for this pass).
 
 ## Summary
 
-- **Fixed:** 1, 2, 3, 5, 6, 10, 11, 12, 13, 15, 16, 17, 18, 19, 22, 27, 29, 31, 32, 35, 36, 38 (22)
-- **False positives:** 4, 7, 14, 21, 23, 24, 30 (7)
+- **Fixed:** 1, 2, 3, 5, 6, 10, 11, 12, 13, 15, 16, 17, 18, 19, 21, 22, 27, 29, 31, 32, 35, 36, 38 (23)
+- **False positives:** 4, 7, 14, 23, 24, 30 (6)
 - **Deferred (real, follow-up):** 8, 9, 20, 25, 26, 28, 33, 34, 37, 39 (10)
 
 Deferred items are all either large/risky refactors (25, 26, 33, 34, 37, 39, 20) or
@@ -94,3 +94,27 @@ Also closed in the same pass: residual unsanitized peer values in
 hex is now expanded). The remaining assessments stand — in particular #5's SQL
 pushdown still materially reduces streamed candidates; an index-seek variant would
 require a collation index and was judged disproportionate.
+
+## Follow-up verification (2026-12-11)
+
+Re-audit of the follow-ups above found further defects in the fixes themselves, now corrected:
+
+- #1: `TryAdd` claims happened after alternate-source resolution, and the login gate did
+  not serialize against the periodic loop, so concurrent sweeps duplicated resolution
+  work. The periodic loop and login sweeps now share `sweepGate`; peer passes also drain
+  peers that came online while a pass was active instead of dropping their events.
+- #1/#19 (enqueue loops): both loops ignored `EnqueueAsync`'s per-file `Failed` result,
+  counting failed files as re-queued and retaining their claims for the process lifetime.
+  Failed files now release their claim and do not burn an attempt.
+- #3: empty-list exemption semantics interact with the configuration binder; a
+  `network_guard` section without `body_size_exempt_prefixes` retains the `/api` default
+  (pinned by test). The middleware factory also now resolves security/url-base options
+  per request (#21), so configuration reloads take effect.
+- #5: SQLite `LOWER()` folds ASCII only; non-ASCII usernames now skip the SQL peer
+  predicate and rely on the in-memory filter.
+- #15: `guardScales` background nudges could break an earlier passing pair. Nudges are
+  now rolled back when they would break a currently passing pair or fail to improve the
+  current pair.
+- #19: auto-fetch marked directories fetched before the request completed, abandoning
+  failures. Directories are now marked only after a successful load.
+- #31: `hexToRgb` ignored non-hex alpha digits; the full string is now validated.

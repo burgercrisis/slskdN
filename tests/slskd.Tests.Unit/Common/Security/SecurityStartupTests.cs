@@ -19,6 +19,7 @@ public class SecurityStartupTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["slskd:security:enabled"] = "true",
+                ["slskd:security:networkguard:maxmessagesize"] = "1048576",
                 ["slskd:security:pathguard:downloadroot"] = "downloads-root",
                 ["slskd:security:pathguard:shareroot"] = "shares-root",
                 ["slskd:security:contentsafety:quarantinedirectory"] = "quarantine",
@@ -33,6 +34,12 @@ public class SecurityStartupTests
 
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptions<SecurityOptions>>().Value;
+
+        // A network_guard section without body_size_exempt_prefixes keeps the
+        // initializer default (the authenticated /api exemption), rather than
+        // binding to an empty list.
+        Assert.Equal(1_048_576, options.NetworkGuard.MaxMessageSize);
+        Assert.Equal(new[] { "/api" }, options.NetworkGuard.BodySizeExemptPrefixes);
 
         Assert.Equal("downloads-root", options.PathGuard.DownloadRoot);
         Assert.Equal("shares-root", options.PathGuard.ShareRoot);

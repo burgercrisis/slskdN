@@ -307,10 +307,15 @@ class Response extends Component {
             if (this.autoFetchCancelled || (typeof document !== 'undefined' && document.hidden)) {
               break;
             }
-            this.fetchedDirectories.add(`${username}\u0000${directory}`);
             // sequential so each result lands in the tree before the next read
             // eslint-disable-next-line no-await-in-loop
-            await this.getFullDirectory(username, directory);
+            const fetched = await this.getFullDirectory(username, directory);
+
+            // Only mark directories that loaded successfully; failures stay unfetched
+            // so the next visibilitychange/update retries them instead of abandoning.
+            if (fetched) {
+              this.fetchedDirectories.add(`${username}\u0000${directory}`);
+            }
           } finally {
             releaseAutoFetchSlot();
           }
@@ -479,9 +484,12 @@ class Response extends Component {
           cause: error,
         });
       }
+
+      return true;
     } catch (error) {
       console.error(error);
       toast.error(this.localizedError(error, 'Failed to load directory contents'));
+      return false;
     } finally {
       this.setState({ fetchingDirectoryContents: false });
     }

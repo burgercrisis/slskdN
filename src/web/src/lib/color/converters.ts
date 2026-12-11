@@ -91,6 +91,9 @@ export const hslToHex = (h: number, s: number, l: number): string => {
 
 export const hexToRgb = (hex: string): RGB => {
   const normalized = hex.replace('#', '');
+  // Reject non-hex characters anywhere (including ignored alpha digits) rather than
+  // partially parsing them (parseInt stops at the first invalid character).
+  if (!/^[0-9a-fA-F]+$/.test(normalized)) return { r: 0, g: 0, b: 0 };
   let full: string;
   if (normalized.length === 3 || normalized.length === 4) {
     // #RGB / #RGBA — expand each nibble, ignore alpha.

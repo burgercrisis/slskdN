@@ -256,20 +256,41 @@ export const guardScales = (
 
     // Fallback: if the foreground is fixed or could not reach the target alone, nudge the
     // background (when it is a scale colour) the other way, per the documented contract.
+    // The nudge is rolled back if it would break a pair that currently passes (scale
+    // entries are shared between pairs, and earlier pairs take priority), or if it does
+    // not improve this pair's ratio.
     if (finalRatio < requirement.minRatio && isAdjustable(requirement.background)) {
       const bgResult = adjustLightnessForContrast(background, foreground, requirement.minRatio);
       if (bgResult.adjusted) {
+        const snapshot = cloneScales(next);
         const before = resolveColor(requirement.background, next);
         setColor(requirement.background, bgResult.color);
-        adjustments.push({
-          label: requirement.label,
-          before,
-          after: bgResult.color,
-          beforeRatio,
-          afterRatio: bgResult.ratio,
-          deltaL: bgResult.deltaL,
-        });
-        finalRatio = bgResult.ratio;
+
+        const ratioOn = (target: Scales, req: ContrastPairRequirement): number => contrastRatio(
+          parseScaleColor(resolveColor(req.foreground, target)),
+          parseScaleColor(resolveColor(req.background, target)),
+        );
+        const tentativeRatio = ratioOn(next, requirement);
+        const brokeEarlierPair = requirements
+          .slice(0, report.length)
+          .some((earlier) => ratioOn(snapshot, earlier) >= earlier.minRatio && ratioOn(next, earlier) < earlier.minRatio);
+
+        if (tentativeRatio > finalRatio && !brokeEarlierPair) {
+          adjustments.push({
+            label: requirement.label,
+            before,
+            after: bgResult.color,
+            beforeRatio: finalRatio,
+            afterRatio: tentativeRatio,
+            deltaL: bgResult.deltaL,
+          });
+          finalRatio = tentativeRatio;
+        } else {
+          next.surface = snapshot.surface;
+          next.primary = snapshot.primary;
+          next.secondary = snapshot.secondary;
+          next.text = snapshot.text;
+        }
       }
     }
 

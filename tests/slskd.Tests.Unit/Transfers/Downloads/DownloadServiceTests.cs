@@ -1778,6 +1778,44 @@ public class DownloadServiceTests
     }
 
     [Fact]
+    public async Task StreamAutoRetryCandidatesAsync_NonAsciiUsernameScopesToSinglePeer()
+    {
+        // SQLite LOWER() folds ASCII only, so the SQL peer predicate is skipped for
+        // non-ASCII usernames; the in-memory OrdinalIgnoreCase filter must still
+        // scope correctly (including Unicode case folding).
+        var databasePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{Guid.NewGuid():N}.db");
+        var options = new DbContextOptionsBuilder<TransfersDbContext>()
+            .UseSqlite($"Data Source={databasePath}")
+            .Options;
+        var now = DateTime.UtcNow;
+        var stored = CreateFailedDownload("Ålice", "a1.flac", now.AddHours(-3));
+        var bob = CreateFailedDownload("bob", "b1.flac", now.AddHours(-2));
+
+        await using (var context = new TransfersDbContext(options))
+        {
+            await context.Database.EnsureCreatedAsync();
+            context.Transfers.AddRange(stored, bob);
+            await context.SaveChangesAsync();
+        }
+
+        try
+        {
+            using var service = CreateDownloadService(options, new Mock<ISoulseekClient>());
+            var candidates = new List<slskd.Transfers.Transfer>();
+            await foreach (var candidate in service.StreamAutoRetryCandidatesAsync(now.AddHours(-1), "åLICE"))
+            {
+                candidates.Add(candidate);
+            }
+
+            Assert.Equal(new[] { stored.Id }, candidates.Select(candidate => candidate.Id));
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [Fact]
     public async Task ResolveRetryTargetAsync_PrefersCooledDownHashDbAlternate()
     {
         var now = DateTime.UtcNow;

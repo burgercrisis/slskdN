@@ -252,6 +252,113 @@ public class DownloadAutoRetryServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PeerRetry_FailedEnqueueReleasesClaimForNextPass()
+    {
+        var candidate = CreateFailedDownload("alice", "a1.flac", 1000);
+        var downloadService = new Mock<IDownloadService>();
+        var enqueueCalls = 0;
+
+        downloadService
+            .Setup(s => s.StreamAutoRetryCandidatesAsync(It.IsAny<DateTime>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((DateTime cutoff, string? username, CancellationToken ct) => ToAsync(new[] { candidate }));
+
+        // EnqueueAsync reports per-file failures in its result instead of throwing.
+        downloadService
+            .Setup(s => s.EnqueueAsync(It.IsAny<string>(), It.IsAny<IEnumerable<DownloadEnqueueRequest>>(), It.IsAny<CancellationToken>()))
+            .Returns((string username, IEnumerable<DownloadEnqueueRequest> files, CancellationToken ct) =>
+            {
+                enqueueCalls++;
+                return Task.FromResult((new List<slskd.Transfers.Transfer>(), new List<string> { "a1.flac" }));
+            });
+
+        var service = CreateService(downloadService.Object, configuredDefault: true, perPeer: 10, global: 10, peerCooldownSeconds: 0);
+        service.Enable();
+
+        await InvokeRetryForPeerAsync(service, "alice", CancellationToken.None);
+        Assert.Equal(1, enqueueCalls);
+        Assert.Equal(0, service.LastRunRequeuedCount);
+
+        // The failed file's claim was released and no attempt burned, so the next
+        // pass tries it again instead of excluding it for the process lifetime.
+        await InvokeRetryForPeerAsync(service, "alice", CancellationToken.None);
+        Assert.Equal(2, enqueueCalls);
+    }
+
+    [Fact]
+    public async Task PeerOnline_WhilePassActive_IsDrainedAfterActivePass()
+    {
+        var alice = CreateFailedDownload("alice", "a1.flac", 1000);
+        var bob = CreateFailedDownload("bob", "b1.flac", 1000);
+        var gate = new TaskCompletionSource();
+        var downloadService = new Mock<IDownloadService>();
+        var enqueued = new System.Collections.Concurrent.ConcurrentBag<string>();
+
+        downloadService
+            .Setup(s => s.StreamAutoRetryCandidatesAsync(It.IsAny<DateTime>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((DateTime cutoff, string? username, CancellationToken ct) =>
+                string.Equals(username, "alice", StringComparison.OrdinalIgnoreCase)
+                    ? BlockedThenAsync(gate.Task, new[] { alice }, ct)
+                    : ToAsync(new[] { bob }));
+
+        downloadService
+            .Setup(s => s.EnqueueAsync(It.IsAny<string>(), It.IsAny<IEnumerable<DownloadEnqueueRequest>>(), It.IsAny<CancellationToken>()))
+            .Returns((string username, IEnumerable<DownloadEnqueueRequest> files, CancellationToken ct) =>
+            {
+                enqueued.Add(username);
+                return Task.FromResult((new List<slskd.Transfers.Transfer>(), new List<string>()));
+            });
+
+        var service = CreateService(downloadService.Object, configuredDefault: true, perPeer: 10, global: 10);
+        service.Enable();
+
+        InvokeUserStatusChanged(service, "alice", UserPresence.Online);
+        await Task.Delay(50);
+
+        // Bob comes online while Alice's pass holds the single-flight slot; his
+        // spawned task returns immediately, but he is recorded pending and the
+        // active pass drains him when it finishes.
+        InvokeUserStatusChanged(service, "bob", UserPresence.Online);
+        await Task.Delay(50);
+
+        gate.SetResult();
+
+        for (var i = 0; i < 100 && enqueued.Count < 2; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Contains("alice", enqueued);
+        Assert.Contains("bob", enqueued);
+    }
+
+    [Fact]
+    public async Task LoginSweep_ConcurrentCallsRunSingleSweep()
+    {
+        var gate = new TaskCompletionSource();
+        var streamCalls = 0;
+        var downloadService = new Mock<IDownloadService>();
+
+        downloadService
+            .Setup(s => s.StreamAutoRetryCandidatesAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .Returns((DateTime cutoff, CancellationToken ct) =>
+            {
+                Interlocked.Increment(ref streamCalls);
+                return BlockedAsync(gate.Task, ct);
+            });
+
+        var service = CreateService(downloadService.Object, configuredDefault: false, perPeer: 10, global: 10);
+
+        var first = service.RunLoginRetrySweepAsync(CancellationToken.None);
+        await Task.Delay(50);
+
+        await service.RunLoginRetrySweepAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, streamCalls);
+
+        gate.SetResult();
+        await first.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public void EnableDisable_RoundTripsAndReportsStatus()
     {
         var downloadService = CreateDownloadServiceMock([], out _);
@@ -332,7 +439,8 @@ public class DownloadAutoRetryServiceTests : IDisposable
         int global = 10,
         int maxAttempts = 5,
         bool loggedIn = true,
-        bool autoRetryEnabled = true)
+        bool autoRetryEnabled = true,
+        int peerCooldownSeconds = 900)
     {
         var options = new slskd.Options
         {
@@ -346,6 +454,7 @@ public class DownloadAutoRetryServiceTests : IDisposable
                         MaxFilesPerPeerPerCycle = perPeer,
                         MaxFilesPerCycle = global,
                         MaxAttempts = maxAttempts,
+                        PeerCooldownSeconds = peerCooldownSeconds,
                         AlternateSourcesEnabled = false,
                     },
                 },
@@ -423,6 +532,16 @@ public class DownloadAutoRetryServiceTests : IDisposable
         await gate.WaitAsync(ct);
         await Task.Yield();
         yield break;
+    }
+
+    private static async IAsyncEnumerable<slskd.Transfers.Transfer> BlockedThenAsync(Task gate, IEnumerable<slskd.Transfers.Transfer> items, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        await gate.WaitAsync(ct);
+        foreach (var item in items)
+        {
+            yield return item;
+            await Task.Yield();
+        }
     }
 
     private static slskd.Transfers.Transfer CreateFailedDownload(string username, string filename, long size)

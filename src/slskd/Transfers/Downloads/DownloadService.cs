@@ -1179,7 +1179,11 @@ namespace slskd.Transfers.Downloads
             // Scope to a single peer in the database when requested, so a peer-online pass does
             // not stream every peer's failed downloads. LOWER() keeps matching case-insensitive
             // regardless of DB collation; the in-memory check below remains as a correctness backstop.
-            if (username != null)
+            // SQLite LOWER() folds ASCII only, so for non-ASCII usernames the SQL predicate could
+            // exclude rows the in-memory OrdinalIgnoreCase check would match (and the backstop
+            // cannot rescue rows the database never returned). Fall back to streaming with only
+            // the in-memory filter for those.
+            if (username != null && username.All(c => c < 128))
             {
                 var normalizedUsername = username.ToLowerInvariant();
                 query = query.Where(transfer => transfer.Username.ToLower() == normalizedUsername);

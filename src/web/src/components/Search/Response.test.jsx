@@ -222,4 +222,41 @@ describe('Search Response actions', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(getDirectoryContents).not.toHaveBeenCalled();
   });
+
+  it('retries a directory whose auto-fetch failed when the tab becomes visible again', async () => {
+    getDirectoryContents.mockReset();
+    getDirectoryContents
+      .mockRejectedValueOnce(new Error('peer busy'))
+      .mockResolvedValue([
+        { name: 'Dir', files: [{ filename: 'extra.flac', size: 40 }] },
+      ]);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      render(
+        <MemoryRouter>
+          <Response
+            autoFindMoreFiles
+            response={{
+              files: [{ filename: 'Dir/a.flac', size: 10 }],
+              hasFreeUploadSlot: true,
+              lockedFiles: [],
+              username: 'alice',
+            }}
+            searchId="search-1"
+          />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => expect(getDirectoryContents).toHaveBeenCalledTimes(1));
+
+      // The failed directory was not marked fetched, so becoming visible retries it.
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      await waitFor(() => expect(getDirectoryContents).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.getByText('extra.flac')).toBeTruthy());
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
 });

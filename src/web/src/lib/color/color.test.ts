@@ -34,6 +34,9 @@ describe('hexToRgb', () => {
     expect(hexToRgb('#12345')).toEqual({ r: 0, g: 0, b: 0 });
     expect(hexToRgb('#12zz45')).toEqual({ r: 0, g: 0, b: 0 });
     expect(hexToRgb('#gggggg')).toEqual({ r: 0, g: 0, b: 0 });
+    // Non-hex alpha digits are rejected too, not silently ignored.
+    expect(hexToRgb('#abcg')).toEqual({ r: 0, g: 0, b: 0 });
+    expect(hexToRgb('#ff0080zz')).toEqual({ r: 0, g: 0, b: 0 });
   });
 });
 

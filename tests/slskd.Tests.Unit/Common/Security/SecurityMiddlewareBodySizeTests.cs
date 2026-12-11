@@ -111,6 +111,24 @@ public class SecurityMiddlewareBodySizeTests
             => Task.CompletedTask;
     }
 
+    private sealed class ThrowingAuthenticationService : IAuthenticationService
+    {
+        public Task<AuthenticateResult> AuthenticateAsync(HttpContext context, string? scheme)
+            => throw new InvalidOperationException("authentication backend unavailable");
+
+        public Task ChallengeAsync(HttpContext context, string? scheme, AuthenticationProperties? properties)
+            => Task.CompletedTask;
+
+        public Task ForbidAsync(HttpContext context, string? scheme, AuthenticationProperties? properties)
+            => Task.CompletedTask;
+
+        public Task SignInAsync(HttpContext context, string? scheme, ClaimsPrincipal principal, AuthenticationProperties? properties)
+            => Task.CompletedTask;
+
+        public Task SignOutAsync(HttpContext context, string? scheme, AuthenticationProperties? properties)
+            => Task.CompletedTask;
+    }
+
     [Fact]
     public async Task InvokeAsync_ExemptApiPath_LargeBody_CallsNext()
     {
@@ -204,6 +222,20 @@ public class SecurityMiddlewareBodySizeTests
             "/api/v0/transfers/downloads/someuser",
             LargeBody,
             authenticationService: new StubAuthenticationService(succeed: false));
+
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status413PayloadTooLarge, statusCode);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_ExemptApiPath_AuthenticationServiceThrows_LargeBody_Returns413()
+    {
+        // Authentication failures must fail closed: an exception from the auth
+        // service must not fall through to granting the exemption.
+        var (nextCalled, statusCode) = await InvokeAsync(
+            "/api/v0/transfers/downloads/someuser",
+            LargeBody,
+            authenticationService: new ThrowingAuthenticationService());
 
         Assert.False(nextCalled);
         Assert.Equal(StatusCodes.Status413PayloadTooLarge, statusCode);

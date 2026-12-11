@@ -108,7 +108,7 @@ describe('guardScales', () => {
     expect(result.adjustments[0].after).toBe(result.scales.surface[9]);
   });
 
-  it('reports final ratios truthfully when a later background nudge breaks an earlier pair', () => {
+  it('does not break an earlier passing pair when nudging a shared background', () => {
     const scales: Scales = {
       surface: Array(11).fill('255 255 255'),
       primary: Array(11).fill('128 128 128'),
@@ -120,12 +120,15 @@ describe('guardScales', () => {
       { label: 'Text on page', foreground: 'text', background: 'surface:9', minRatio: 4.5 },
       { label: 'Fixed on page', foreground: 'color', background: 'surface:9', minRatio: 4.5 },
     ]);
-    // The fixed-foreground pair passes by darkening surface:9, which drops black
-    // text on it below 4.5:1. The report must describe the final scales.
-    expect(result.report[1].pass).toBe(true);
-    expect(result.report[0].pass).toBe(false);
-    expect(result.report[0].ratio).toBeLessThan(4.5);
+    // Darkening surface:9 would fix the fixed-foreground pair but drop black text
+    // on it below 4.5:1. Earlier pairs take priority, so the nudge is rolled back:
+    // the earlier pair still passes and the later pair is reported as failing.
+    expect(result.report[0].pass).toBe(true);
+    expect(result.report[0].ratio).toBeGreaterThanOrEqual(4.5);
+    expect(result.report[1].pass).toBe(false);
     expect(result.allPass).toBe(false);
+    expect(result.scales.surface[9]).toBe('255 255 255');
+    expect(result.adjustments).toHaveLength(0);
   });
 
   it('records the current value as adjustment.before when a reference is adjusted twice', () => {

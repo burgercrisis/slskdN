@@ -65,16 +65,23 @@ namespace slskd.Transfers.Downloads
         // The single in-flight peer-online retry pass, if any.
         private CancellationTokenSource? activePeerRetryCts;
 
+        // Peers that came online while a peer pass was active. The active pass drains
+        // these when it finishes (see RetryDownloadsForPeerAsync) instead of the
+        // events being dropped.
+        private readonly ConcurrentDictionary<string, byte> pendingPeerRetries = new(StringComparer.OrdinalIgnoreCase);
+
         // Cancellation source tied to the hosted service lifetime, so peer-online passes
         // scheduled from the event handler are cancelled on graceful shutdown.
         private CancellationTokenSource? lifetimeCts;
 
-        // Single-flight guard for login-triggered sweeps. A reconnect storm can raise
-        // LoggedIn several times in quick succession; without this, each event would
-        // re-read the same failed rows and stack overlapping login sweeps. (The periodic
-        // and peer-online passes run separately; the retriedIds TryAdd claim in the
-        // enqueue loops prevents double-enqueue across passes.)
-        private readonly SemaphoreSlim loginSweepGate = new(1, 1);
+        // Single-flight guard shared by the periodic loop and login-triggered sweeps,
+        // which both run RetryFailedDownloadsAsync over the same candidate stream.
+        // Without this, a reconnect could stack a login sweep on top of an in-flight
+        // periodic cycle and duplicate the candidate read and every alternate-source
+        // resolution. (Peer-online passes run separately under their own single-flight
+        // slot; the retriedIds TryAdd claim in the enqueue loops prevents
+        // double-enqueue across passes.)
+        private readonly SemaphoreSlim sweepGate = new(1, 1);
 
         public DownloadAutoRetryService(
             IDownloadService downloadService,
@@ -243,7 +250,19 @@ namespace slskd.Transfers.Downloads
                     {
                         if (opts?.Enabled == true && client.State.HasFlag(SoulseekClientStates.Connected))
                         {
-                            await RetryFailedDownloadsAsync(opts, stoppingToken);
+                            // Serialize with login-triggered sweeps (see sweepGate); if
+                            // one is running it covers this cycle's candidates.
+                            if (sweepGate.Wait(0, CancellationToken.None))
+                            {
+                                try
+                                {
+                                    await RetryFailedDownloadsAsync(opts, stoppingToken);
+                                }
+                                finally
+                                {
+                                    sweepGate.Release();
+                                }
+                            }
                         }
                     }
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -331,6 +350,11 @@ namespace slskd.Transfers.Downloads
                 return;
             }
 
+            // Record the peer as pending before spawning: if another pass owns the
+            // single-flight slot, the spawned task returns immediately and the active
+            // pass drains pending peers instead of the event being lost.
+            pendingPeerRetries[args.Username] = 0;
+
             _ = TaskObservation.Observe(
                 RetryDownloadsForPeerAsync(args.Username, lifetime.Token),
                 ex => log.Warning(ex, "[PEER-RETRY] Failed retry pass for {Username}", LoggingSanitizer.SanitizeExternalIdentifier(args.Username)));
@@ -358,8 +382,8 @@ namespace slskd.Transfers.Downloads
 
         /// <summary>
         ///     Runs a single retry sweep triggered by a successful login, mirroring the periodic
-        ///     scan. Serialized via <see cref="loginSweepGate"/> so repeated reconnects cannot
-        ///     stack overlapping sweeps.
+        ///     scan. Serialized via <see cref="sweepGate"/> (shared with the periodic loop) so
+        ///     repeated reconnects cannot stack overlapping sweeps.
         /// </summary>
         internal async Task RunLoginRetrySweepAsync(CancellationToken cancellationToken)
         {
@@ -375,7 +399,7 @@ namespace slskd.Transfers.Downloads
                 return;
             }
 
-            if (!loginSweepGate.Wait(0))
+            if (!sweepGate.Wait(0, CancellationToken.None))
             {
                 // A sweep is already running; this login can rely on that one.
                 return;
@@ -392,7 +416,7 @@ namespace slskd.Transfers.Downloads
             }
             finally
             {
-                loginSweepGate.Release();
+                sweepGate.Release();
             }
         }
 
@@ -429,143 +453,31 @@ namespace slskd.Transfers.Downloads
 
             try
             {
-                var now = DateTime.UtcNow;
-
-                // Record the debounce timestamp only now that this pass actually owns the slot,
-                // so a peer skipped due to another active pass is retried on its next online event.
-                lastPeerOnlineAt[username] = now;
-
-                var plan = await CreateRetryPlanAsync(
-                    downloadService.StreamAutoRetryCandidatesAsync(now, username, cts.Token),
-                    retriedIds,
-                    retryCounts,
-                    peerRetryCooldowns,
-                    opts,
-                    now,
-                    cts.Token).ConfigureAwait(false);
-
-                if (plan.Count == 0)
+                // Drain this pass's peer, then any peers that came online while it was
+                // running (recorded in pendingPeerRetries by the event handler instead
+                // of being dropped when the single-flight slot was busy).
+                var currentUsername = username;
+                while (true)
                 {
-                    LastRunRequeuedCount = 0;
-                    return;
-                }
+                    pendingPeerRetries.TryRemove(currentUsername, out _);
+                    await RetryDownloadsForPeerCoreAsync(currentUsername, cts.Token, opts).ConfigureAwait(false);
 
-                log.Information(
-                    "[PEER-RETRY] Re-queueing up to {Count} failed download(s) for {Username}; limits: global={GlobalLimit}, perPeer={PerPeerLimit}, peerCooldown={PeerCooldownSeconds}s",
-                    plan.Count,
-                    LoggingSanitizer.SanitizeExternalIdentifier(username),
-                    opts.MaxFilesPerCycle,
-                    opts.MaxFilesPerPeerPerCycle,
-                    opts.PeerCooldownSeconds);
-
-                var alternateSearchBudgetRemaining = Math.Max(0, opts.MaxAlternateSourceSearchesPerCycle);
-                var retryTargets = new List<RetryTarget>();
-                var performedNetworkSearch = false;
-
-                foreach (var transfer in plan)
-                {
-                    // Space out per-file network searches so a burst of peers coming
-                    // online at once cannot hammer the network (wishlist parity).
-                    if (performedNetworkSearch && alternateSearchBudgetRemaining > 0)
+                    string? nextUsername = null;
+                    foreach (var pendingUsername in pendingPeerRetries.Keys)
                     {
-                        await Task.Delay(PeerOnlineSearchSpacing, cts.Token).ConfigureAwait(false);
+                        if (pendingPeerRetries.TryRemove(pendingUsername, out _))
+                        {
+                            nextUsername = pendingUsername;
+                            break;
+                        }
                     }
 
-                    var target = await ResolveRetryTargetAsync(
-                        transfer,
-                        opts,
-                        now,
-                        alternateSearchBudgetRemaining > 0,
-                        cts.Token).ConfigureAwait(false);
-
-                    if (target.UsedNetworkSearch)
-                    {
-                        alternateSearchBudgetRemaining--;
-                        performedNetworkSearch = true;
-                    }
-
-                    retryTargets.Add(target);
-                }
-
-                var requeued = 0;
-
-                foreach (var group in retryTargets.GroupBy(t => t.Username, StringComparer.OrdinalIgnoreCase))
-                {
-                    if (cts.Token.IsCancellationRequested)
+                    if (nextUsername == null)
                     {
                         break;
                     }
 
-                    var targetUsername = group.Key;
-
-                    var eligible = group
-                        .Where(target => IsWithinAttemptBudget(retryCounts.GetOrAdd(RetryKey(target), 0), opts))
-                        .ToList();
-
-                    if (eligible.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    // Atomically claim each target before enqueueing. If another pass (periodic or
-                    // peer-online) already claimed it, skip it so the same transfer is not enqueued twice.
-                    var claimed = eligible.Where(target => retriedIds.TryAdd(target.Source.Id, 0)).ToList();
-                    if (claimed.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    eligible = claimed;
-                    peerRetryCooldowns[targetUsername] = DateTime.UtcNow.AddSeconds(opts.PeerCooldownSeconds);
-
-                    try
-                    {
-                        var files = eligible
-                            .Select(target => new DownloadEnqueueRequest
-                            {
-                                Filename = target.Filename,
-                                Size = target.Size,
-                                RequestId = target.Source.RequestId,
-                            })
-                            .ToList();
-                        await downloadService.EnqueueAsync(targetUsername, files, cts.Token).ConfigureAwait(false);
-
-                        foreach (var target in eligible)
-                        {
-                            var attempt = retryCounts.AddOrUpdate(RetryKey(target), 1, (_, c) => c + 1);
-                            requeued++;
-                            log.Information(
-                                "[PEER-RETRY] Re-queued {Filename} from {Username} via {SourceKind} (auto-retry #{Attempt}/{Max}, original={OriginalUsername}/{OriginalFilename}, state was {State})",
-                                LoggingSanitizer.SanitizeFilePath(target.Filename),
-                                LoggingSanitizer.SanitizeExternalIdentifier(targetUsername),
-                                target.SourceKind,
-                                attempt,
-                                opts.MaxAttempts == 0 ? "unlimited" : opts.MaxAttempts.ToString(),
-                                LoggingSanitizer.SanitizeExternalIdentifier(target.Source.Username),
-                                LoggingSanitizer.SanitizeFilePath(target.Source.Filename),
-                                target.Source.State);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        log.Warning(ex, "[PEER-RETRY] Failed to re-enqueue from {Username}: {Message}", LoggingSanitizer.SanitizeExternalIdentifier(targetUsername), LoggingSanitizer.SanitizeExternalIdentifier(ex.Message));
-
-                        // Remove from retried set so a later pass can try again.
-                        foreach (var target in eligible)
-                        {
-                            retriedIds.TryRemove(target.Source.Id, out _);
-                        }
-                    }
-                }
-
-                LastRunRequeuedCount = requeued;
-
-                if (requeued > 0)
-                {
-                    log.Information(
-                        "[PEER-RETRY] Peer {Username} came online; re-queued {Count} failed download(s)",
-                        LoggingSanitizer.SanitizeExternalIdentifier(username),
-                        requeued);
+                    currentUsername = nextUsername;
                 }
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -583,6 +495,180 @@ namespace slskd.Transfers.Downloads
                 }
 
                 cts.Dispose();
+
+                // A peer event may have arrived (and recorded itself pending) while this
+                // pass was finishing but before the slot was released, so its spawned
+                // task saw the slot busy and returned. Spawn a follow-up drain pass if
+                // any peer is still pending. The handler's own spawned task covers
+                // events recorded after this check, so the race cannot strand a peer.
+                if (!ct.IsCancellationRequested && !pendingPeerRetries.IsEmpty)
+                {
+                    // Peek (do not remove) one pending peer: the follow-up pass removes
+                    // and processes it, and if a handler-spawned task acquired the slot
+                    // first it is already draining the set. FirstOrDefault cannot throw
+                    // if that task emptied the set between the check and the snapshot.
+                    var nextUsername = pendingPeerRetries.Keys.FirstOrDefault();
+                    if (nextUsername != null)
+                    {
+                        _ = TaskObservation.Observe(
+                            RetryDownloadsForPeerAsync(nextUsername, ct),
+                            ex => log.Warning(ex, "[PEER-RETRY] Failed retry pass for {Username}", LoggingSanitizer.SanitizeExternalIdentifier(nextUsername)));
+                    }
+                }
+            }
+        }
+
+        private async Task RetryDownloadsForPeerCoreAsync(string username, CancellationToken token, slskd.Options.GlobalOptions.GlobalDownloadOptions.AutoRetryOptions opts)
+        {
+            var now = DateTime.UtcNow;
+
+            // Record the debounce timestamp only now that this pass actually owns the slot,
+            // so a peer that had to wait for an active pass is not debounced against an
+            // event that never ran a pass.
+            lastPeerOnlineAt[username] = now;
+
+            var plan = await CreateRetryPlanAsync(
+                downloadService.StreamAutoRetryCandidatesAsync(now, username, token),
+                retriedIds,
+                retryCounts,
+                peerRetryCooldowns,
+                opts,
+                now,
+                token).ConfigureAwait(false);
+
+            if (plan.Count == 0)
+            {
+                LastRunRequeuedCount = 0;
+                return;
+            }
+
+            log.Information(
+                "[PEER-RETRY] Re-queueing up to {Count} failed download(s) for {Username}; limits: global={GlobalLimit}, perPeer={PerPeerLimit}, peerCooldown={PeerCooldownSeconds}s",
+                plan.Count,
+                LoggingSanitizer.SanitizeExternalIdentifier(username),
+                opts.MaxFilesPerCycle,
+                opts.MaxFilesPerPeerPerCycle,
+                opts.PeerCooldownSeconds);
+
+            var alternateSearchBudgetRemaining = Math.Max(0, opts.MaxAlternateSourceSearchesPerCycle);
+            var retryTargets = new List<RetryTarget>();
+            var performedNetworkSearch = false;
+
+            foreach (var transfer in plan)
+            {
+                // Space out per-file network searches so a burst of peers coming
+                // online at once cannot hammer the network (wishlist parity).
+                if (performedNetworkSearch && alternateSearchBudgetRemaining > 0)
+                {
+                    await Task.Delay(PeerOnlineSearchSpacing, token).ConfigureAwait(false);
+                }
+
+                var target = await ResolveRetryTargetAsync(
+                    transfer,
+                    opts,
+                    now,
+                    alternateSearchBudgetRemaining > 0,
+                    token).ConfigureAwait(false);
+
+                if (target.UsedNetworkSearch)
+                {
+                    alternateSearchBudgetRemaining--;
+                    performedNetworkSearch = true;
+                }
+
+                retryTargets.Add(target);
+            }
+
+            var requeued = 0;
+
+            foreach (var group in retryTargets.GroupBy(t => t.Username, StringComparer.OrdinalIgnoreCase))
+            {
+                if (token.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                var targetUsername = group.Key;
+
+                var eligible = group
+                    .Where(target => IsWithinAttemptBudget(retryCounts.GetOrAdd(RetryKey(target), 0), opts))
+                    .ToList();
+
+                if (eligible.Count == 0)
+                {
+                    continue;
+                }
+
+                // Atomically claim each target before enqueueing. If another pass (periodic or
+                // peer-online) already claimed it, skip it so the same transfer is not enqueued twice.
+                var claimed = eligible.Where(target => retriedIds.TryAdd(target.Source.Id, 0)).ToList();
+                if (claimed.Count == 0)
+                {
+                    continue;
+                }
+
+                eligible = claimed;
+                peerRetryCooldowns[targetUsername] = DateTime.UtcNow.AddSeconds(opts.PeerCooldownSeconds);
+
+                try
+                {
+                    var files = eligible
+                        .Select(target => new DownloadEnqueueRequest
+                        {
+                            Filename = target.Filename,
+                            Size = target.Size,
+                            RequestId = target.Source.RequestId,
+                        })
+                        .ToList();
+                    var (_, failed) = await downloadService.EnqueueAsync(targetUsername, files, token).ConfigureAwait(false);
+                    var failedFilenames = new HashSet<string>(failed, StringComparer.Ordinal);
+
+                    foreach (var target in eligible)
+                    {
+                        if (failedFilenames.Contains(target.Filename))
+                        {
+                            // EnqueueAsync reports per-file failures (policy-blocked,
+                            // already in progress) in its result instead of throwing.
+                            // Release the claim so a later pass can retry this file,
+                            // and do not count it as re-queued or burn an attempt.
+                            retriedIds.TryRemove(target.Source.Id, out _);
+                            continue;
+                        }
+
+                        var attempt = retryCounts.AddOrUpdate(RetryKey(target), 1, (_, c) => c + 1);
+                        requeued++;
+                        log.Information(
+                            "[PEER-RETRY] Re-queued {Filename} from {Username} via {SourceKind} (auto-retry #{Attempt}/{Max}, original={OriginalUsername}/{OriginalFilename}, state was {State})",
+                            LoggingSanitizer.SanitizeFilePath(target.Filename),
+                            LoggingSanitizer.SanitizeExternalIdentifier(targetUsername),
+                            target.SourceKind,
+                            attempt,
+                            opts.MaxAttempts == 0 ? "unlimited" : opts.MaxAttempts.ToString(),
+                            LoggingSanitizer.SanitizeExternalIdentifier(target.Source.Username),
+                            LoggingSanitizer.SanitizeFilePath(target.Source.Filename),
+                            target.Source.State);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    log.Warning(ex, "[PEER-RETRY] Failed to re-enqueue from {Username}: {Message}", LoggingSanitizer.SanitizeExternalIdentifier(targetUsername), LoggingSanitizer.SanitizeExternalIdentifier(ex.Message));
+
+                    // Remove from retried set so a later pass can try again.
+                    foreach (var target in eligible)
+                    {
+                        retriedIds.TryRemove(target.Source.Id, out _);
+                    }
+                }
+            }
+
+            LastRunRequeuedCount = requeued;
+
+            if (requeued > 0)
+            {
+                log.Information(
+                    "[PEER-RETRY] Peer {Username} came online; re-queued {Count} failed download(s)",
+                    LoggingSanitizer.SanitizeExternalIdentifier(username),
+                    requeued);
             }
         }
 
@@ -676,10 +762,21 @@ namespace slskd.Transfers.Downloads
                             RequestId = target.Source.RequestId,
                         })
                         .ToList();
-                    await downloadService.EnqueueAsync(username, files, ct);
+                    var (_, failed) = await downloadService.EnqueueAsync(username, files, ct);
+                    var failedFilenames = new HashSet<string>(failed, StringComparer.Ordinal);
 
                     foreach (var target in eligible)
                     {
+                        if (failedFilenames.Contains(target.Filename))
+                        {
+                            // EnqueueAsync reports per-file failures (policy-blocked,
+                            // already in progress) in its result instead of throwing.
+                            // Release the claim so a later cycle can retry this file,
+                            // and do not count it as re-queued or burn an attempt.
+                            retriedIds.TryRemove(target.Source.Id, out _);
+                            continue;
+                        }
+
                         var attempt = retryCounts.AddOrUpdate(RetryKey(target), 1, (_, c) => c + 1);
                         log.Information(
                             "[AUTO-RETRY] Re-queued {Filename} from {Username} via {SourceKind} (auto-retry #{Attempt}/{Max}, original={OriginalUsername}/{OriginalFilename}, state was {State})",
