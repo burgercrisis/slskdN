@@ -40,13 +40,13 @@
           "p2p"
         ],
         "minBoxVersion": "10.0.0",
-        "changelog": "* Cloudron community package for slskdn++ 20261222-slskdn.355.",
+        "changelog": "* Cloudron community package for slskdn++ 2026122200-slskdn.355.",
         "mediaLinks": [
           "https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus/main/packaging/cloudron/screenshot.png"
         ],
         "packagerName": "burgercrisis",
         "packagerUrl": "https://github.com/burgercrisis",
-        "dockerImage": "docker.io/burgercrisis/slskdNPlusPlus:20261222-slskdn.355"
+        "dockerImage": "docker.io/burgercrisis/slskdNPlusPlus:2026122200-slskdn.355"
       },
       "publishState": "testing",
       "ts": "Tue, 22 Dec 2026 22:00:00 GMT"

@@ -1,4 +1,4 @@
-FROM docker.io/burgercrisis/slskdNPlusPlus:20261222-slskdn.355
+FROM docker.io/burgercrisis/slskdNPlusPlus:2026122200-slskdn.355
 
 # The parent image's root entrypoint handles Cloudron volume ownership, then execs the app as slskdn.
 ENV SLSKD_APP_DIR=/app/data \
