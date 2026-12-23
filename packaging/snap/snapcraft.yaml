@@ -23,7 +23,7 @@ parts:
   slskdn:
     plugin: dump
     source: https://github.com/burgercrisis/slskdNPlusPlus/releases/download/2026122200-slskdn.355/slskdn-main-linux-glibc-x64.zip
-    source-checksum: sha256/REPLACE_WITH_ACTUAL_SHA256_LINUX
+    source-checksum: sha256/0000000000000000000000000000000000000000000000000000000000000000
     stage-packages:
       - libicu70
       - libssl3

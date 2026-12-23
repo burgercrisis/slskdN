@@ -7,17 +7,17 @@ class Slskdn < Formula
   on_macos do
     on_arm do
       url "https://github.com/burgercrisis/slskdNPlusPlus/releases/download/2026122200-slskdn.355/slskdn-main-osx-arm64.zip"
-      sha256 "REPLACE_WITH_ACTUAL_SHA256_ARM64"
+      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
     end
     on_intel do
       url "https://github.com/burgercrisis/slskdNPlusPlus/releases/download/2026122200-slskdn.355/slskdn-main-osx-x64.zip"
-      sha256 "REPLACE_WITH_ACTUAL_SHA256_X64"
+      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
     end
   end
 
   on_linux do
     url "https://github.com/burgercrisis/slskdNPlusPlus/releases/download/2026122200-slskdn.355/slskdn-main-linux-glibc-x64.zip"
-    sha256 "REPLACE_WITH_ACTUAL_SHA256_LINUX"
+    sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   end
 
   def install
