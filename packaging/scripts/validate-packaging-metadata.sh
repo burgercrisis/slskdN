@@ -194,7 +194,7 @@ CLOUDRON_STABLE_IMAGE_VERSION="$(cat packaging/docker/stable-image-version)"
 if [[ ! "$CLOUDRON_STABLE_IMAGE_VERSION" =~ ^[0-9]{10}-slskdn\.[0-9]+$ ]]; then
   fail "Stable Docker image version ${CLOUDRON_STABLE_IMAGE_VERSION} is not a release tag"
 fi
-if [[ "$CLOUDRON_IMAGE" != "docker.io/snapetech/slskdn:${CLOUDRON_STABLE_IMAGE_VERSION}" ]]; then
+if [[ "$CLOUDRON_IMAGE" != "docker.io/burgercrisis/slskdNPlusPlus:${CLOUDRON_STABLE_IMAGE_VERSION}" ]]; then
   fail "Cloudron image ${CLOUDRON_IMAGE} does not match the last published stable Docker image ${CLOUDRON_STABLE_IMAGE_VERSION}"
 fi
 CLOUDRON_DOCKERFILE_IMAGE="$(awk '$1 == "FROM" { print $2; exit }' packaging/cloudron/Dockerfile)"
@@ -209,7 +209,7 @@ if ! jq -e --arg version "$CLOUDRON_VERSION" '
     and ($manifest.addons.localstorage == {})
     and (($manifest.mediaLinks | length) > 0)
     and ($manifest.packagerName == "Snapetech")
-    and ($manifest.packagerUrl == "https://github.com/snapetech")
+    and ($manifest.packagerUrl == "https://github.com/burgercrisis")
 ' packaging/cloudron/CloudronVersions.json >/dev/null; then
   fail "Cloudron community metadata is incomplete or is not marked testing"
 fi
@@ -230,15 +230,15 @@ reject_literal memory-bank/QUICK_REFERENCE.md 'git tag build-main-'
 
 expect_line ca_profile.xml '^<CommunityApplications>$'
 expect_line ca_profile.xml '<Profile>[^<[:space:]][^<]*</Profile>'
-expect_literal ca_profile.xml '<Icon>https://github.com/snapetech/slskdN/raw/refs/heads/main/etc/icon.svg</Icon>'
-expect_literal ca_profile.xml '<WebPage>https://github.com/snapetech/slskdN</WebPage>'
-expect_literal packaging/unraid/slskdn.xml '<Repository>ghcr.io/snapetech-org/slskdn:latest</Repository>'
+expect_literal ca_profile.xml '<Icon>https://github.com/burgercrisis/slskdNPlusPlus/raw/refs/heads/main/etc/icon.svg</Icon>'
+expect_literal ca_profile.xml '<WebPage>https://github.com/burgercrisis/slskdNPlusPlus</WebPage>'
+expect_literal packaging/unraid/slskdn.xml '<Repository>ghcr.io/burgercrisis/slskdNPlusPlus:latest</Repository>'
 expect_literal packaging/unraid/slskdn.xml '<Registry>https://ghcr.io</Registry>'
 reject_literal packaging/unraid/slskdn.xml '<Registry>https://github.com/'
 expect_literal packaging/unraid/slskdn.xml '<Category>Downloaders: MediaApp:Music Status:Stable</Category>'
-expect_literal packaging/unraid/slskdn.xml '<Icon>https://github.com/snapetech/slskdN/raw/refs/heads/main/etc/icon.svg</Icon>'
-expect_literal packaging/unraid/slskdn.xml '<TemplateURL>https://github.com/snapetech/slskdN/raw/refs/heads/main/packaging/unraid/slskdn.xml</TemplateURL>'
-expect_literal packaging/unraid/slskdn.xml '<ReadMe>https://github.com/snapetech/slskdN/blob/main/README.md</ReadMe>'
+expect_literal packaging/unraid/slskdn.xml '<Icon>https://github.com/burgercrisis/slskdNPlusPlus/raw/refs/heads/main/etc/icon.svg</Icon>'
+expect_literal packaging/unraid/slskdn.xml '<TemplateURL>https://github.com/burgercrisis/slskdNPlusPlus/raw/refs/heads/main/packaging/unraid/slskdn.xml</TemplateURL>'
+expect_literal packaging/unraid/slskdn.xml '<ReadMe>https://github.com/burgercrisis/slskdNPlusPlus/blob/main/README.md</ReadMe>'
 expect_literal packaging/unraid/slskdn.xml '<Config Name="Soulseek and Mesh TCP Port" Target="50300" Default="50300" Mode="tcp"'
 expect_literal packaging/unraid/slskdn.xml '<Config Name="DHT, Mesh, and QUIC UDP Port" Target="50300" Default="50300" Mode="udp"'
 reject_literal packaging/unraid/slskdn.xml '<Config Name="Mesh Overlay TCP Port"'
@@ -263,14 +263,14 @@ reject_literal packaging/unraid/slskdn.xml '<Networking>'
 reject_literal packaging/unraid/slskdn.xml '<Data>'
 reject_literal packaging/unraid/slskdn.xml '<Environment>'
 reject_literal packaging/unraid/slskdn.xml 'https://raw.githubusercontent.com/slskd/slskd/'
-reject_literal ca_profile.xml 'https://raw.githubusercontent.com/snapetech/slskdn'
-reject_literal ca_profile.xml 'https://github.com/snapetech/slskdn'
-reject_literal packaging/unraid/slskdn.xml 'https://raw.githubusercontent.com/snapetech/slskdn'
-reject_literal packaging/unraid/slskdn.xml 'https://github.com/snapetech/slskdn'
-reject_literal packaging/unraid/README.md 'https://raw.githubusercontent.com/snapetech/slskdn'
-reject_literal packaging/unraid/README.md 'https://github.com/snapetech/slskdn'
-reject_literal packaging/unraid/SUPPORT_POST.md 'https://raw.githubusercontent.com/snapetech/slskdn'
-reject_literal packaging/unraid/SUPPORT_POST.md 'https://github.com/snapetech/slskdn'
+reject_literal ca_profile.xml 'https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus'
+reject_literal ca_profile.xml 'https://github.com/burgercrisis/slskdNPlusPlus'
+reject_literal packaging/unraid/slskdn.xml 'https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus'
+reject_literal packaging/unraid/slskdn.xml 'https://github.com/burgercrisis/slskdNPlusPlus'
+reject_literal packaging/unraid/README.md 'https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus'
+reject_literal packaging/unraid/README.md 'https://github.com/burgercrisis/slskdNPlusPlus'
+reject_literal packaging/unraid/SUPPORT_POST.md 'https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus'
+reject_literal packaging/unraid/SUPPORT_POST.md 'https://github.com/burgercrisis/slskdNPlusPlus'
 expect_literal packaging/unraid/README.md 'https://forums.unraid.net/forum/71-docker-containers/'
 expect_literal packaging/unraid/SUPPORT_POST.md 'Community feedback requested that Docker environment variables be exposed in the template'
 reject_line packaging/unraid/SUPPORT_POST.md '^>'
@@ -282,12 +282,12 @@ while IFS= read -r env_name; do
   expect_literal packaging/unraid/slskdn.xml "Target=\"$env_name\""
 done < <(grep -oE 'SLSKD_[A-Z0-9_]+' docs/config.md | sort -u)
 
-expect_line packaging/winget/snapetech.slskdn.yaml '^PackageIdentifier: snapetech\.slskdn$'
-expect_line packaging/winget/snapetech.slskdn.installer.yaml '^PackageIdentifier: snapetech\.slskdn$'
-expect_line packaging/winget/snapetech.slskdn.installer.yaml 'PortableCommandAlias: slskdn$'
-expect_line packaging/winget/snapetech.slskdn.locale.en-US.yaml '^PackageIdentifier: snapetech\.slskdn$'
-expect_line packaging/winget/snapetech.slskdn.locale.en-US.yaml '^Moniker: slskdn$'
-expect_line packaging/winget/snapetech.slskdn.locale.en-US.yaml '^PackageName: slskdN$'
+expect_line packaging/winget/burgercrisis.slskdn.yaml '^PackageIdentifier: burgercrisis\.slskdn$'
+expect_line packaging/winget/burgercrisis.slskdn.installer.yaml '^PackageIdentifier: burgercrisis\.slskdn$'
+expect_line packaging/winget/burgercrisis.slskdn.installer.yaml 'PortableCommandAlias: slskdn$'
+expect_line packaging/winget/burgercrisis.slskdn.locale.en-US.yaml '^PackageIdentifier: burgercrisis\.slskdn$'
+expect_line packaging/winget/burgercrisis.slskdn.locale.en-US.yaml '^Moniker: slskdn$'
+expect_line packaging/winget/burgercrisis.slskdn.locale.en-US.yaml '^PackageName: slskdn++$'
 
 expect_line packaging/homebrew/Formula/slskdn.rb '^class Slskdn < Formula$'
 expect_literal packaging/homebrew/README.md 'export SLSKD_HTTP_PORT=8080'
@@ -297,7 +297,7 @@ reject_literal packaging/homebrew/README.md 'export SLSKD_LISTEN_PORT=8080'
 reject_literal packaging/homebrew/README.md 'export SLSKD_SOULSEEK_LISTEN_PORT=2235'
 reject_literal packaging/flatpak/README.md '--env=SLSKD_LISTEN_PORT=8080'
 
-expect_literal packaging/helm/slskdn/values.yaml 'repository: ghcr.io/snapetech-org/slskdn'
+expect_literal packaging/helm/slskdn/values.yaml 'repository: ghcr.io/burgercrisis/slskdNPlusPlus'
 expect_literal packaging/helm/slskdn/values.yaml 'SLSKD_SLSK_USERNAME: ""'
 expect_literal packaging/helm/slskdn/values.yaml 'SLSKD_SLSK_PASSWORD: ""'
 expect_literal packaging/helm/slskdn/values.yaml 'SLSKD_HTTP_PORT: "5030"'
@@ -325,7 +325,7 @@ reject_literal packaging/helm/slskdn/values.yaml 'SLSKD_LISTEN_PORT: "5030"'
 reject_literal packaging/helm/slskdn/values.yaml 'SLSKD_SOULSEEK_NO_LISTEN_PORT: "false"'
 reject_literal packaging/helm/slskdn/values.yaml 'SLSKD_SOULSEEK_LISTEN_PORT: "2234"'
 
-expect_literal packaging/truenas-scale/charts/slskdn/values.yaml 'repository: ghcr.io/snapetech-org/slskdn'
+expect_literal packaging/truenas-scale/charts/slskdn/values.yaml 'repository: ghcr.io/burgercrisis/slskdNPlusPlus'
 expect_literal packaging/truenas-scale/charts/slskdn/values.yaml 'SLSKD_SLSK_USERNAME: ""'
 expect_literal packaging/truenas-scale/charts/slskdn/values.yaml 'SLSKD_SLSK_PASSWORD: ""'
 expect_literal packaging/truenas-scale/charts/slskdn/values.yaml 'SLSKD_HTTP_PORT: "5030"'
@@ -342,7 +342,7 @@ expect_literal packaging/truenas-scale/charts/slskdn/questions.yaml 'variable: e
 expect_literal packaging/truenas-scale/charts/slskdn/questions.yaml 'variable: env/SLSKD_SLSK_PASSWORD'
 expect_literal packaging/truenas-scale/charts/slskdn/questions.yaml 'variable: env/SLSKD_HTTP_PORT'
 expect_literal packaging/truenas-scale/charts/slskdn/questions.yaml 'variable: env/SLSKD_SLSK_LISTEN_PORT'
-expect_literal packaging/truenas-scale/charts/slskdn/questions.yaml 'default: "ghcr.io/snapetech-org/slskdn"'
+expect_literal packaging/truenas-scale/charts/slskdn/questions.yaml 'default: "ghcr.io/burgercrisis/slskdNPlusPlus"'
 reject_literal packaging/truenas-scale/charts/slskdn/values.yaml 'repository: slskd/slskdn'
 reject_literal packaging/truenas-scale/charts/slskdn/questions.yaml 'default: "slskd/slskdn"'
 reject_literal packaging/truenas-scale/charts/slskdn/values.yaml 'SLSKD_USERNAME: ""'
@@ -417,7 +417,7 @@ expect_literal Dockerfile 'COPY packaging/docker/slskdn-container-start /usr/loc
 expect_literal Dockerfile 'COPY packaging/docker/install-optional-media-tools /usr/local/bin/install-optional-media-tools'
 expect_literal Dockerfile 'COPY src/slskdN.VpnAgent src/slskdN.VpnAgent/.'
 expect_literal Dockerfile 'SLSKD_DOCKER_REVISION=$REVISION'
-expect_literal packaging/docker/Dockerfile.experimental-media 'ARG BASE_IMAGE=ghcr.io/snapetech-org/slskdn:latest'
+expect_literal packaging/docker/Dockerfile.experimental-media 'ARG BASE_IMAGE=ghcr.io/burgercrisis/slskdNPlusPlus:latest'
 expect_literal packaging/docker/Dockerfile.experimental-media 'FROM ${BASE_IMAGE}'
 expect_literal packaging/docker/Dockerfile.experimental-media 'openjdk-21-jre-headless'
 expect_literal packaging/docker/Dockerfile.experimental-media 'build-essential'
@@ -487,7 +487,7 @@ reject_literal .github/workflows/release-copr.yml 'dotnet-version: 10.0.x'
 reject_literal .github/workflows/release-ppa.yml 'dotnet-version: 10.0.x'
 
 expect_line packaging/aur/PKGBUILD '^source=\($'
-expect_literal packaging/aur/PKGBUILD-bin '"slskdn-${pkgver}-main-linux-glibc-x64.zip::https://github.com/snapetech/slskdn/releases/download/${_release_tag}/slskdn-main-linux-glibc-x64.zip"'
+expect_literal packaging/aur/PKGBUILD-bin '"slskdn-${pkgver}-main-linux-glibc-x64.zip::https://github.com/burgercrisis/slskdNPlusPlus/releases/download/${_release_tag}/slskdn-main-linux-glibc-x64.zip"'
 expect_literal packaging/aur/PKGBUILD-bin 'noextract=("slskdn-${pkgver}-main-linux-glibc-x64.zip")'
 expect_line packaging/aur/PKGBUILD-bin '^install=slskd\.install$'
 expect_line packaging/aur/PKGBUILD '^install=slskd\.install$'
@@ -578,7 +578,7 @@ expect_literal packaging/linux/install-from-release.sh 'packages.microsoft.com/l
 expect_literal packaging/debian/rules 'install -Dm755 usr/lib/slskd/vpn-agent/slskdN-vpn-agent debian/slskdn/usr/bin/slskdN-vpn-agent'
 expect_literal packaging/rpm/slskdn.spec 'install -Dm755 %{buildroot}%{slskd_appdir}/vpn-agent/slskdN-vpn-agent %{buildroot}%{_bindir}/slskdN-vpn-agent'
 test -f packaging/aur/slskd.install || fail 'packaging/aur/slskd.install is missing'
-reject_line packaging/aur/PKGBUILD-bin 'slskdn-\$\{pkgver\}-linux-x64\.zip::https://github\.com/snapetech/slskdn/releases/download/\${pkgver//\.slskdn/-slskdn}/slskdn-\$\{pkgver\}-linux-x64\.zip'
+reject_line packaging/aur/PKGBUILD-bin 'slskdn-\$\{pkgver\}-linux-x64\.zip::https://github\.com/burgercrisis/slskdNPlusPlus/releases/download/\${pkgver//\.slskdn/-slskdn}/slskdn-\$\{pkgver\}-linux-x64\.zip'
 
 bash packaging/scripts/validate-release-copy.sh
 
@@ -672,9 +672,9 @@ validate_winget() {
 }
 
 if [[ "${VALIDATE_WINGET_RELEASE_METADATA:-false}" == "true" ]]; then
-  validate_winget packaging/winget/snapetech.slskdn.installer.yaml packaging/winget/snapetech.slskdn.locale.en-US.yaml
+  validate_winget packaging/winget/burgercrisis.slskdn.installer.yaml packaging/winget/burgercrisis.slskdn.locale.en-US.yaml
 
-  WINGET_STABLE_VERSION=$(sed -n 's/^PackageVersion: \(.*\)$/\1/p' packaging/winget/snapetech.slskdn.installer.yaml | head -n1)
+  WINGET_STABLE_VERSION=$(sed -n 's/^PackageVersion: \(.*\)$/\1/p' packaging/winget/burgercrisis.slskdn.installer.yaml | head -n1)
   if [[ "${WINGET_STABLE_VERSION/.slskdn./-slskdn.}" != "$STABLE_FORMULA_VERSION" ]]; then
     fail "Winget stable PackageVersion ${WINGET_STABLE_VERSION} does not match stable Formula version ${STABLE_FORMULA_VERSION}"
   fi
@@ -694,7 +694,7 @@ if [[ "$CHOC_PROJECT_SOURCE_URL" == "$CHOC_PROJECT_URL" ]]; then
   fail "Chocolatey projectSourceUrl must identify source code separately from projectUrl"
 fi
 expect_literal packaging/chocolatey/slskdn.nuspec '<title>slskdn++ — Curated distribution of slskdN</title>'
-expect_literal packaging/chocolatey/slskdn.nuspec '<projectSourceUrl>https://github.com/snapetech-org/slskdN/tree/main</projectSourceUrl>'
+expect_literal packaging/chocolatey/slskdn.nuspec '<projectSourceUrl>https://github.com/burgercrisis/slskdNPlusPlus/tree/main</projectSourceUrl>'
 CHOCOLATEY_UNINSTALL_SCRIPT=packaging/chocolatey/tools/chocolateyUninstall.ps1
 if [[ ! -s "$CHOCOLATEY_UNINSTALL_SCRIPT" ]]; then
   fail "Chocolatey package is missing $CHOCOLATEY_UNINSTALL_SCRIPT"
@@ -721,7 +721,7 @@ if [[ "$CHOC_RELEASE" != "$STABLE_FORMULA_VERSION" ]]; then
   fail "Chocolatey installer URL release ${CHOC_RELEASE} does not match stable Formula version ${STABLE_FORMULA_VERSION}"
 fi
 
-if [[ "$CHOC_URL" != "https://github.com/snapetech/slskdn/releases/download/${CHOC_VERSION}/slskdn-main-win-x64.zip" ]]; then
+if [[ "$CHOC_URL" != "https://github.com/burgercrisis/slskdNPlusPlus/releases/download/${CHOC_VERSION}/slskdn-main-win-x64.zip" ]]; then
   fail "Chocolatey installer URL must match version ${CHOC_VERSION}"
 fi
 
