@@ -986,7 +986,7 @@ jobs:
             exit 0
           fi
 
-          copr_project="slskdn/slskdn"
+          copr_project="burgercrisis/slskdNPlusPlus"
           srpm="${SRPM_PATH:?Build SRPM step did not publish an SRPM path}"
           test -f "$srpm"
           echo "Uploading SRPM to COPR: $srpm"

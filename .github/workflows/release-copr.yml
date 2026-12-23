@@ -283,7 +283,7 @@ jobs:
             echo "Skipping COPR upload - credentials not configured"
             exit 0
           fi
-          copr_project="slskdn/slskdn"
+          copr_project="burgercrisis/slskdNPlusPlus"
           copr-cli get "$copr_project" >/dev/null
           
           srpm="${SLSKDN_SRPM:?Build SRPM step did not publish an SRPM path}"
