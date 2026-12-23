@@ -1,13 +1,13 @@
-# Maintainer: snapetech <slskdn@proton.me>
-# slskdn - Unofficial slskd fork with batteries-included Soulseek features
+# Maintainer: burgercrisis <slskdn@proton.me>
+# slskdn - Curated distribution of slskdN with advanced features
 pkgname=slskdn-bin
 _pkgname=slskd
-pkgver=2026111723.slskdn.354
-_release_tag=v2026111723-slskdn.354
-pkgrel=5
-pkgdesc="slskdN, an unofficial batteries-included fork of slskd with SongID, Discovery Graph, multi-source downloads, DHT mesh networking, auto-replace, wishlist, and security hardening."
+pkgver=2026122200.slskdn.355
+_release_tag=2026122200-slskdn.355
+pkgrel=1
+pkgdesc="slskdn++, a curated distribution of slskdN with SongID, Discovery Graph, multi-source downloads, DHT mesh networking, auto-replace, wishlist, custom theme designer, and security hardening."
 arch=('x86_64')
-url="https://github.com/snapetech/slskdn"
+url="https://github.com/burgercrisis/slskdNPlusPlus"
 license=('AGPL-3.0-or-later')
 depends=()
 makedepends=('unzip')
@@ -23,7 +23,7 @@ backup=('etc/slskd/slskd.yml')
 options=('!strip')
 install=slskd.install
 source=(
-    "slskdn-${pkgver}-main-linux-glibc-x64.zip::https://github.com/snapetech/slskdn/releases/download/${_release_tag}/slskdn-main-linux-glibc-x64.zip"
+    "slskdn-${pkgver}-main-linux-glibc-x64.zip::https://github.com/burgercrisis/slskdNPlusPlus/releases/download/${_release_tag}/slskdn-main-linux-glibc-x64.zip"
     "slskd.service"
     "slskd.yml"
     "slskd.sysusers"
