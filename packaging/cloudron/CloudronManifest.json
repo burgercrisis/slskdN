@@ -35,7 +35,7 @@
     "p2p"
   ],
   "minBoxVersion": "10.0.0",
-  "changelog": "* Cloudron community package for slskdn++ 20261222-slskdn.355.",
+  "changelog": "* Cloudron community package for slskdn++ 2026122200-slskdn.355.",
   "mediaLinks": [
     "https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus/main/packaging/cloudron/screenshot.png"
   ],
