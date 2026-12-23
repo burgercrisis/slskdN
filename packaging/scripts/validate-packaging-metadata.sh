@@ -693,7 +693,7 @@ fail_if_empty "$CHOC_PROJECT_SOURCE_URL" "Chocolatey projectSourceUrl"
 if [[ "$CHOC_PROJECT_SOURCE_URL" == "$CHOC_PROJECT_URL" ]]; then
   fail "Chocolatey projectSourceUrl must identify source code separately from projectUrl"
 fi
-expect_literal packaging/chocolatey/slskdn.nuspec '<title>slskdN — Batteries-Included Soulseek Server</title>'
+expect_literal packaging/chocolatey/slskdn.nuspec '<title>slskdn++ — Curated distribution of slskdN</title>'
 expect_literal packaging/chocolatey/slskdn.nuspec '<projectSourceUrl>https://github.com/snapetech-org/slskdN/tree/main</projectSourceUrl>'
 CHOCOLATEY_UNINSTALL_SCRIPT=packaging/chocolatey/tools/chocolateyUninstall.ps1
 if [[ ! -s "$CHOCOLATEY_UNINSTALL_SCRIPT" ]]; then
