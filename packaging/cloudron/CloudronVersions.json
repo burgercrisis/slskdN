@@ -1,6 +1,56 @@
 {
   "stable": true,
   "versions": {
+    "2026.12.2200": {
+      "creationDate": "Tue, 22 Dec 2026 22:00:00 GMT",
+      "manifest": {
+        "id": "tech.burgercrisis.slskdn",
+        "title": "slskdn++",
+        "description": "AGPL-3.0 Soulseek client with discovery, downloads, library sharing, DHT, and optional mesh networking.",
+        "tagline": "Soulseek client with discovery and download automation",
+        "version": "2026.12.2200",
+        "healthCheckPath": "/health",
+        "httpPort": 5030,
+        "tcpPorts": {
+          "SOULSEEK": {
+            "title": "Soulseek TCP port",
+            "description": "Incoming Soulseek and mesh TCP traffic.",
+            "containerPort": 50300
+          }
+        },
+        "udpPorts": {
+          "SOULSEEK_UDP": {
+            "title": "Soulseek UDP port",
+            "description": "Optional DHT, mesh rendezvous, and QUIC UDP traffic.",
+            "containerPort": 50300
+          }
+        },
+        "addons": {
+          "localstorage": {}
+        },
+        "manifestVersion": 2,
+        "website": "https://github.com/burgercrisis/slskdNPlusPlus",
+        "documentationUrl": "https://github.com/burgercrisis/slskdNPlusPlus#readme",
+        "packageUrl": "https://github.com/burgercrisis/slskdNPlusPlus",
+        "iconUrl": "https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus/main/src/web/public/logo512.png",
+        "tags": [
+          "music",
+          "soulseek",
+          "downloads",
+          "p2p"
+        ],
+        "minBoxVersion": "10.0.0",
+        "changelog": "* Cloudron community package for slskdn++ 20261222-slskdn.355.",
+        "mediaLinks": [
+          "https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus/main/packaging/cloudron/screenshot.png"
+        ],
+        "packagerName": "burgercrisis",
+        "packagerUrl": "https://github.com/burgercrisis",
+        "dockerImage": "docker.io/burgercrisis/slskdNPlusPlus:20261222-slskdn.355"
+      },
+      "publishState": "testing",
+      "ts": "Tue, 22 Dec 2026 22:00:00 GMT"
+    },
     "2026.9.2900": {
       "creationDate": "Wed, 30 Sep 2026 01:38:05 GMT",
       "manifest": {

@@ -1,9 +1,9 @@
 {
-  "id": "tech.snapetech.slskdn",
-  "title": "slskdN",
+  "id": "tech.burgercrisis.slskdn",
+  "title": "slskdn++",
   "description": "AGPL-3.0 Soulseek client with discovery, downloads, library sharing, DHT, and optional mesh networking.",
   "tagline": "Soulseek client with discovery and download automation",
-  "version": "2026.10.0421",
+  "version": "2026.12.2200",
   "healthCheckPath": "/health",
   "httpPort": 5030,
   "tcpPorts": {
@@ -24,10 +24,10 @@
     "localstorage": {}
   },
   "manifestVersion": 2,
-  "website": "https://github.com/snapetech/slskdn",
-  "documentationUrl": "https://github.com/snapetech/slskdn#readme",
-  "packageUrl": "https://github.com/snapetech/slskdn",
-  "iconUrl": "https://raw.githubusercontent.com/snapetech/slskdn/main/src/web/public/logo512.png",
+  "website": "https://github.com/burgercrisis/slskdNPlusPlus",
+  "documentationUrl": "https://github.com/burgercrisis/slskdNPlusPlus#readme",
+  "packageUrl": "https://github.com/burgercrisis/slskdNPlusPlus",
+  "iconUrl": "https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus/main/src/web/public/logo512.png",
   "tags": [
     "music",
     "soulseek",
@@ -35,10 +35,10 @@
     "p2p"
   ],
   "minBoxVersion": "10.0.0",
-  "changelog": "* Cloudron community package for slskdN 2026100421-slskdn.338.",
+  "changelog": "* Cloudron community package for slskdn++ 20261222-slskdn.355.",
   "mediaLinks": [
-    "https://raw.githubusercontent.com/snapetech/slskdN/main/packaging/cloudron/screenshot.png"
+    "https://raw.githubusercontent.com/burgercrisis/slskdNPlusPlus/main/packaging/cloudron/screenshot.png"
   ],
-  "packagerName": "Snapetech",
-  "packagerUrl": "https://github.com/snapetech"
+  "packagerName": "burgercrisis",
+  "packagerUrl": "https://github.com/burgercrisis"
 }
