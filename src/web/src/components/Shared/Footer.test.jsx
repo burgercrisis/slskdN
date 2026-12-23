@@ -210,7 +210,7 @@ describe('Footer', () => {
     render(<Footer />);
 
     expect(await screen.findByText('slskdN++')).toBeInTheDocument();
-    expect(screen.getByText('slskd')).toBeInTheDocument();
+    expect(screen.getByText('slskdN and slskd')).toBeInTheDocument();
     expect(screen.queryByText('0.0.0-slskdn.manual.local')).not.toBeInTheDocument();
     expect(screen.queryByText(/PayPal/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Ko-fi/)).not.toBeInTheDocument();
