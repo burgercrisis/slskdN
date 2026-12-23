@@ -3,7 +3,7 @@ name: slskdn
 description: slskdn++ — Curated distribution of slskdN with advanced features
 type: application
 version: 0.2.1
-appVersion: "20261222-slskdn.355"
+appVersion: "2026122200-slskdn.355"
 keywords:
   - p2p
   - mesh-networking
