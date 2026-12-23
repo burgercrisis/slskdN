@@ -1,9 +1,9 @@
 name: slskdn
 base: core22
-version: '2026111723-slskdn.354'
-summary: slskdN, an unofficial batteries-included fork of slskd
+version: '20261222-slskdn.355'
+summary: slskdn++ — Curated distribution of slskdN with advanced features
 description: |
-  slskdN is an unofficial fork of slskd with batteries-included Soulseek features:
+  slskdn++ is a curated distribution of slskdN with advanced features:
   SongID, Discovery Graph, multi-source downloads, DHT mesh networking,
   auto-replace, wishlist, and security hardening.
 grade: stable
@@ -22,8 +22,8 @@ apps:
 parts:
   slskdn:
     plugin: dump
-    source: https://github.com/snapetech/slskdn/releases/download/v2026111723-slskdn.354/slskdn-main-linux-glibc-x64.zip
-    source-checksum: sha256/78ebfb83318ac57e939a067e94e2b3f3fec7778a0e05dd9cf38da89b6e3913c8
+    source: https://github.com/burgercrisis/slskdNPlusPlus/releases/download/20261222-slskdn.355/slskdn-main-linux-glibc-x64.zip
+    source-checksum: sha256/REPLACE_WITH_ACTUAL_SHA256
     stage-packages:
       - libicu70
       - libssl3

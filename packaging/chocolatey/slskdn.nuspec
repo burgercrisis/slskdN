@@ -2,24 +2,24 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>slskdn</id>
-    <version>2026111723-slskdn.354</version>
-    <title>slskdN — Batteries-Included Soulseek Server</title>
-    <authors>snapetech</authors>
+    <version>20261222-slskdn.355</version>
+    <title>slskdn++ — Curated distribution of slskdN</title>
+    <authors>burgercrisis</authors>
     <owners>slskdn</owners>
     <copyright>Copyright (c) slskdN Team and slskd Team</copyright>
-    <projectUrl>https://github.com/snapetech-org/slskdN</projectUrl>
-    <iconUrl>https://cdn.jsdelivr.net/gh/snapetech-org/slskdN@7a35e0c875d2084a69a5cc051876c5a3133f4ffa/src/web/public/logo192.png</iconUrl>
-    <licenseUrl>https://github.com/snapetech-org/slskdN/blob/main/LICENSE</licenseUrl>
-    <packageSourceUrl>https://github.com/snapetech-org/slskdN/tree/main/packaging/chocolatey</packageSourceUrl>
-    <projectSourceUrl>https://github.com/snapetech-org/slskdN/tree/main</projectSourceUrl>
-    <docsUrl>https://github.com/snapetech-org/slskdN/blob/main/docs/README.md</docsUrl>
-    <mailingListUrl>https://github.com/snapetech-org/slskdN/discussions</mailingListUrl>
-    <bugTrackerUrl>https://github.com/snapetech-org/slskdN/issues</bugTrackerUrl>
-    <releaseNotes>https://github.com/snapetech-org/slskdN/releases</releaseNotes>
+    <projectUrl>https://github.com/burgercrisis/slskdNPlusPlus</projectUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/burgercrisis/slskdNPlusPlus@main/src/web/public/logo192.png</iconUrl>
+    <licenseUrl>https://github.com/burgercrisis/slskdNPlusPlus/blob/main/LICENSE</licenseUrl>
+    <packageSourceUrl>https://github.com/burgercrisis/slskdNPlusPlus/tree/main/packaging/chocolatey</packageSourceUrl>
+    <projectSourceUrl>https://github.com/burgercrisis/slskdNPlusPlus/tree/main</projectSourceUrl>
+    <docsUrl>https://github.com/burgercrisis/slskdNPlusPlus/blob/main/docs/README.md</docsUrl>
+    <mailingListUrl>https://github.com/burgercrisis/slskdNPlusPlus/discussions</mailingListUrl>
+    <bugTrackerUrl>https://github.com/burgercrisis/slskdNPlusPlus/issues</bugTrackerUrl>
+    <releaseNotes>https://github.com/burgercrisis/slskdNPlusPlus/releases</releaseNotes>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <tags>slskdn soulseek p2p community-service content-sharing</tags>
-    <summary>slskdN, an unofficial batteries-included fork of slskd</summary>
-    <description>slskdN is an unofficial fork of slskd with batteries-included Soulseek features: SongID, Discovery Graph, multi-source downloads, DHT mesh networking, auto-replace, wishlist, and security hardening.</description>
+    <summary>slskdn++, a curated distribution of slskdN with advanced features</summary>
+    <description>slskdn++ is a curated distribution of slskdN with advanced features: SongID, Discovery Graph, multi-source downloads, DHT mesh networking, auto-replace, wishlist, and security hardening.</description>
   </metadata>
   <files>
     <file src="tools\**" target="tools" />
