@@ -282,12 +282,12 @@ while IFS= read -r env_name; do
   expect_literal packaging/unraid/slskdn.xml "Target=\"$env_name\""
 done < <(grep -oE 'SLSKD_[A-Z0-9_]+' docs/config.md | sort -u)
 
-expect_line packaging/winget/burgercrisis.slskdn.yaml '^PackageIdentifier: burgercrisis\.slskdn$'
-expect_line packaging/winget/burgercrisis.slskdn.installer.yaml '^PackageIdentifier: burgercrisis\.slskdn$'
-expect_line packaging/winget/burgercrisis.slskdn.installer.yaml 'PortableCommandAlias: slskdn$'
-expect_line packaging/winget/burgercrisis.slskdn.locale.en-US.yaml '^PackageIdentifier: burgercrisis\.slskdn$'
-expect_line packaging/winget/burgercrisis.slskdn.locale.en-US.yaml '^Moniker: slskdn$'
-expect_line packaging/winget/burgercrisis.slskdn.locale.en-US.yaml '^PackageName: slskdn++$'
+expect_line packaging/winget/burgercrisis.slskdn.yaml '^PackageIdentifier: burgercrisis\.slskdn[[:space:]]*$'
+expect_line packaging/winget/burgercrisis.slskdn.installer.yaml '^PackageIdentifier: burgercrisis\.slskdn[[:space:]]*$'
+expect_line packaging/winget/burgercrisis.slskdn.installer.yaml 'PortableCommandAlias: slskdn[[:space:]]*$'
+expect_line packaging/winget/burgercrisis.slskdn.locale.en-US.yaml '^PackageIdentifier: burgercrisis\.slskdn[[:space:]]*$'
+expect_line packaging/winget/burgercrisis.slskdn.locale.en-US.yaml '^Moniker: slskdn[[:space:]]*$'
+expect_line packaging/winget/burgercrisis.slskdn.locale.en-US.yaml '^PackageName: slskdn\+\+[[:space:]]*$'
 
 expect_line packaging/homebrew/Formula/slskdn.rb '^class Slskdn < Formula$'
 expect_literal packaging/homebrew/README.md 'export SLSKD_HTTP_PORT=8080'
