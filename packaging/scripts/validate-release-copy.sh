@@ -34,13 +34,13 @@ expect_contains .github/release-notes/main.md.tmpl 'SongID'
 expect_contains .github/release-notes/main.md.tmpl 'Discovery Graph'
 
 # Winget schema limits come from https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
-short_desc_main=$(sed -n 's/^ShortDescription: //p' packaging/winget/snapetech.slskdn.locale.en-US.yaml)
+short_desc_main=$(sed -n 's/^ShortDescription: //p' packaging/winget/burgercrisis.slskdn.locale.en-US.yaml)
 
 if [ "${#short_desc_main}" -gt 256 ]; then
     fail "stable winget ShortDescription exceeds 256 chars"
 fi
 
-expect_contains packaging/winget/snapetech.slskdn.locale.en-US.yaml 'SongID'
-expect_contains packaging/winget/snapetech.slskdn.locale.en-US.yaml 'Discovery Graph'
+expect_contains packaging/winget/burgercrisis.slskdn.locale.en-US.yaml 'SongID'
+expect_contains packaging/winget/burgercrisis.slskdn.locale.en-US.yaml 'Discovery Graph'
 
 echo "Release copy validation passed."

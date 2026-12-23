@@ -113,11 +113,11 @@ jobs:
             $InstallerSha `
             $ReleaseVersion
 
-          $WingetSubmitPath = Join-Path "winget-submit" "manifests/s/snapetech/slskdn/$WingetVersion"
+          $WingetSubmitPath = Join-Path "winget-submit" "manifests/b/burgercrisis/slskdn/$WingetVersion"
           New-Item -ItemType Directory -Force $WingetSubmitPath | Out-Null
-          Copy-Item packaging/winget/snapetech.slskdn.yaml $WingetSubmitPath/
-          Copy-Item packaging/winget/snapetech.slskdn.installer.yaml $WingetSubmitPath/
-          Copy-Item packaging/winget/snapetech.slskdn.locale.en-US.yaml $WingetSubmitPath/
+          Copy-Item packaging/winget/burgercrisis.slskdn.yaml $WingetSubmitPath/
+          Copy-Item packaging/winget/burgercrisis.slskdn.installer.yaml $WingetSubmitPath/
+          Copy-Item packaging/winget/burgercrisis.slskdn.locale.en-US.yaml $WingetSubmitPath/
           "WINGET_SUBMIT_PATH=$WingetSubmitPath" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Submit manifests to winget-pkgs
@@ -141,7 +141,7 @@ jobs:
           }
           $InstallerUrl = "https://github.com/$env:REPOSITORY/releases/download/$ReleaseVersion/slskdn-main-win-x64.zip"
 
-          Write-Host "Submitting Winget update for snapetech.slskdn"
+          Write-Host "Submitting Winget update for burgercrisis.slskdn"
           Write-Host "Release version: $ReleaseVersion"
           Write-Host "Winget version:  $WingetVersion"
           Write-Host "Installer URL:   $InstallerUrl"
