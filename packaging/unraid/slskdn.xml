@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>slskdn</Name>
-  <Repository>ghcr.io/snapetech-org/slskdn:latest</Repository>
+  <Repository>ghcr.io/burgercrisis/slskdNPlusPlus:latest</Repository>
   <Registry>https://ghcr.io</Registry>
   <Branch>
     <Tag>latest</Tag>
@@ -10,10 +10,10 @@
   <Network>bridge</Network>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/snapetech/slskdN/issues</Support>
-  <Project>https://github.com/snapetech/slskdN</Project>
+  <Support>https://github.com/burgercrisis/slskdNPlusPlus/issues</Support>
+  <Project>https://github.com/burgercrisis/slskdNPlusPlus</Project>
   <Overview>
-slskdN is a feature-rich Soulseek web client and an unofficial batteries-included fork of slskd.
+slskdn++ is a curated distribution of slskdN with advanced features for Soulseek.
 
 FEATURES:
 - Auto-replace stuck downloads with alternative sources
@@ -26,19 +26,21 @@ FEATURES:
 - Push notifications (Ntfy, Pushover, Pushbullet)
 - Tabbed browse sessions
 - Clear all searches button
+- Custom theme designer with WCAG 2.2 AA compliance
+- Login-triggered download retry sweep
 - And more...
 
 No scripts required. Everything built-in.
   </Overview>
   <Category>Downloaders: MediaApp:Music Status:Stable</Category>
   <WebUI>http://[IP]:[PORT:5030]/</WebUI>
-  <TemplateURL>https://github.com/snapetech/slskdN/raw/refs/heads/main/packaging/unraid/slskdn.xml</TemplateURL>
-  <Icon>https://github.com/snapetech/slskdN/raw/refs/heads/main/etc/icon.svg</Icon>
-  <ReadMe>https://github.com/snapetech/slskdN/blob/main/README.md</ReadMe>
+  <TemplateURL>https://github.com/burgercrisis/slskdNPlusPlus/raw/refs/heads/main/packaging/unraid/slskdn.xml</TemplateURL>
+  <Icon>https://github.com/burgercrisis/slskdNPlusPlus/raw/refs/heads/main/etc/icon.svg</Icon>
+  <ReadMe>https://github.com/burgercrisis/slskdNPlusPlus/blob/main/README.md</ReadMe>
   <Licence>AGPL-3.0 license</Licence>
   <Requires>Internet access is required for the Soulseek network. Forward the Soulseek port for best connectivity.</Requires>
   <ExtraParams>--restart=unless-stopped</ExtraParams>
-  <Description>slskdN - Unofficial slskd fork with auto-replace, wishlist, smart ranking, and more. Batteries included.</Description>
+  <Description>slskdn++ - Curated distribution of slskdN with auto-replace, wishlist, smart ranking, custom themes, and more. Batteries included.</Description>
   <!-- User-configurable settings -->
   <Config Name="Web UI Port" Target="5030" Default="5030" Mode="tcp" Description="Port for the web interface" Type="Port" Display="always" Required="true" Mask="false">5030</Config>
   <Config Name="HTTPS Port" Target="5031" Default="5031" Mode="tcp" Description="Port for HTTPS (uses self-signed cert)" Type="Port" Display="advanced" Required="false" Mask="false">5031</Config>
