@@ -208,7 +208,7 @@ if ! jq -e --arg version "$CLOUDRON_VERSION" '
     and ($manifest.minBoxVersion == "10.0.0")
     and ($manifest.addons.localstorage == {})
     and (($manifest.mediaLinks | length) > 0)
-    and ($manifest.packagerName == "Snapetech")
+    and ($manifest.packagerName == "burgercrisis")
     and ($manifest.packagerUrl == "https://github.com/burgercrisis")
 ' packaging/cloudron/CloudronVersions.json >/dev/null; then
   fail "Cloudron community metadata is incomplete or is not marked testing"
