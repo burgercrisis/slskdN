@@ -1,3 +1,11 @@
+slskdn (2026122200.slskdn.355-1) stable; urgency=medium
+
+  * Bump packaging metadata to stable release 2026122200-slskdn.355
+    (slskdn-main-linux-glibc-x64.zip)
+  * Update all metadata for slskdn++ fork (burgercrisis/slskdNPlusPlus)
+
+ -- burgercrisis <slskdn@proton.me>  Tue, 22 Dec 2026 22:00:00 +0000
+
 slskdn (2026111723.slskdn.354-1) stable; urgency=medium
 
   * Bump packaging metadata to stable release 2026111723-slskdn.354

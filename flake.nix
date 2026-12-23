@@ -1,5 +1,5 @@
 {
-  description = "slskdN, an unofficial slskd fork with batteries-included Soulseek features";
+  description = "slskdn++, a curated distribution of slskdN with advanced features";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -10,7 +10,7 @@
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        version = "2026111723-slskdn.354";
+        version = "2026122200-slskdn.355";
         
         # Helper function to build slskdn from a given version and sources
         mkSlskdn = { pname, version, sources }:
@@ -67,8 +67,8 @@
               '';
 
               meta = with pkgs.lib; {
-                description = "Unofficial slskd fork with batteries-included Soulseek features";
-                homepage = "https://github.com/snapetech/slskdn";
+                description = "slskdn++, a curated distribution of slskdN with advanced features";
+                homepage = "https://github.com/burgercrisis/slskdNPlusPlus";
                 license = licenses.agpl3Plus;
                 platforms = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
               };
@@ -78,19 +78,19 @@
         
         stableSources = {
           "x86_64-linux" = {
-            url = "https://github.com/snapetech/slskdn/releases/download/v2026111723-slskdn.354/slskdn-main-linux-glibc-x64.zip";
+            url = "https://github.com/burgercrisis/slskdNPlusPlus/releases/download/2026122200-slskdn.355/slskdn-main-linux-glibc-x64.zip";
             sha256 = "sha256-eOv7gzGKxX6TmgZ+lOKz8/7Hd4oOBd2c842om245E8g="; # x86_64-linux (glibc)
           };
           "aarch64-linux" = {
-            url = "https://github.com/snapetech/slskdn/releases/download/${version}/slskdn-main-linux-glibc-arm64.zip";
+            url = "https://github.com/burgercrisis/slskdNPlusPlus/releases/download/${version}/slskdn-main-linux-glibc-arm64.zip";
             sha256 = "sha256-th6nCbu0vgEqmLMQffXypBrnoktUgRUzlplD0MOvINk="; # aarch64-linux (glibc)
           };
           "x86_64-darwin" = {
-            url = "https://github.com/snapetech/slskdn/releases/download/${version}/slskdn-main-osx-x64.zip";
+            url = "https://github.com/burgercrisis/slskdNPlusPlus/releases/download/${version}/slskdn-main-osx-x64.zip";
             sha256 = "sha256-I8TB8vOHCVFiq20ySJYzLqJOkNejpdQFA8bAMwcFNTQ="; # x86_64-darwin
           };
           "aarch64-darwin" = {
-            url = "https://github.com/snapetech/slskdn/releases/download/${version}/slskdn-main-osx-arm64.zip";
+            url = "https://github.com/burgercrisis/slskdNPlusPlus/releases/download/${version}/slskdn-main-osx-arm64.zip";
             sha256 = "sha256-j9tFXbiwEzERe7nyMTuy3al+x9WPsIroEjRgJg0Yws4="; # aarch64-darwin
           };
         };

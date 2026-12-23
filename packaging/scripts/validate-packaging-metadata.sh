@@ -514,7 +514,7 @@ expect_literal packaging/rpm/slskdn.spec 'install -dm775 %{buildroot}%{_sharedst
 expect_literal packaging/rpm/slskdn.spec '%dir %attr(0775,slskd,slskd) %{_sharedstatedir}/slskd'
 expect_literal packaging/rpm/slskdn.spec '%dir %attr(0775,slskd,slskd) %{_sharedstatedir}/slskd/downloads'
 expect_literal packaging/rpm/slskdn.spec '%dir %attr(0775,slskd,slskd) %{_sharedstatedir}/slskd/incomplete'
-expect_literal packaging/aur/PKGBUILD '_archive_root="slskdN-${pkgver//.slskdn/-slskdn}"'
+expect_literal packaging/aur/PKGBUILD '_archive_root="slskdNPlusPlus-${pkgver//.slskdn/-slskdn}"'
 expect_literal packaging/aur/PKGBUILD 'cd "${srcdir}/${_archive_root}"'
 reject_literal packaging/aur/PKGBUILD 'cd "${srcdir}/slskdn-${pkgver//.slskdn/-slskdn}"'
 expect_literal packaging/aur/PKGBUILD-bin 'local release_root="${app_root}/releases/${pkgver}"'

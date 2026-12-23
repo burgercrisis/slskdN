@@ -1,12 +1,12 @@
-# [Support] slskdN - Soulseek web client and Docker image
+# [Support] slskdn++ - Soulseek web client and Docker image
 
-slskdN is an unofficial, batteries-included fork of slskd, a web client for the Soulseek file-sharing network.
+slskdn++ is a curated distribution of slskdN, a web client for the Soulseek file-sharing network.
 
 This thread is for Unraid installation, configuration, and container-specific support.
 
-Project: https://github.com/snapetech/slskdN
-Docker image: https://ghcr.io/snapetech-org/slskdn
-Unraid template: https://github.com/snapetech/slskdN/raw/refs/heads/main/packaging/unraid/slskdn.xml
+Project: https://github.com/burgercrisis/slskdNPlusPlus
+Docker image: https://ghcr.io/burgercrisis/slskdNPlusPlus
+Unraid template: https://github.com/burgercrisis/slskdNPlusPlus/raw/refs/heads/main/packaging/unraid/slskdn.xml
 License: AGPL-3.0
 
 ## Community Applications status

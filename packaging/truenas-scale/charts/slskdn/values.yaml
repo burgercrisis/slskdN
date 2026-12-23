@@ -1,12 +1,12 @@
-# Default values for slskdN Helm chart
-# This file contains the default configuration values for deploying slskdN on TrueNAS SCALE
+# Default values for slskdn++ Helm chart
+# This file contains the default configuration values for deploying slskdn++ on TrueNAS SCALE
 
 # TrueCharts specific configuration
 TC: true
 
 # Image configuration
 image:
-  repository: ghcr.io/snapetech-org/slskdn
+  repository: ghcr.io/burgercrisis/slskdNPlusPlus
   pullPolicy: IfNotPresent
   tag: "latest"
 

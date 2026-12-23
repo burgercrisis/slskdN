@@ -218,7 +218,7 @@ questions:
           label: "Repository"
           schema:
             type: string
-            default: "ghcr.io/snapetech-org/slskdn"
+            default: "ghcr.io/burgercrisis/slskdNPlusPlus"
         - variable: tag
           label: "Tag"
           schema:

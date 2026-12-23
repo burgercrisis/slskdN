@@ -1,19 +1,19 @@
 Source: slskdn
 Section: net
 Priority: optional
-Maintainer: snapetech <slskdn@proton.me>
+Maintainer: burgercrisis <slskdn@proton.me>
 Build-Depends: debhelper-compat (= 13), patchelf
 Standards-Version: 4.6.0
-Homepage: https://github.com/snapetech/slskdn
-Vcs-Browser: https://github.com/snapetech/slskdn
-Vcs-Git: https://github.com/snapetech/slskdn.git
+Homepage: https://github.com/burgercrisis/slskdNPlusPlus
+Vcs-Browser: https://github.com/burgercrisis/slskdNPlusPlus
+Vcs-Git: https://github.com/burgercrisis/slskdNPlusPlus.git
 Rules-Requires-Root: no
 
 Package: slskdn
 Architecture: amd64 arm64
 Depends: ${misc:Depends}, libicu76 | libicu74 | libicu70
 Conflicts: slskd
-Description: slskdN, an unofficial batteries-included fork of slskd
+Description: slskdn++, a curated distribution of slskdN with advanced features
  Decentralized pods, content validation, swarm downloads, DHT mesh networking,
  auto-replace, wishlist, security hardening. Modern web UI for the Soulseek
  network.
@@ -28,5 +28,5 @@ Description: slskdN, an unofficial batteries-included fork of slskd
  Advanced Features: Decentralized pod communities, Byzantine consensus &
  proof-of-storage content validation, MusicBrainz integration, service fabric.
  .
- Unofficial fork of slskd. Drop-in replacement for slskd, preserves existing
+ Curated distribution of slskdN. Drop-in replacement for slskd, preserves existing
  configuration.

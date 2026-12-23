@@ -1,9 +1,9 @@
 # Default values for slskdn – generic Kubernetes Helm chart
-# Deploy slskdN on any Kubernetes cluster (no TrueCharts/TrueNAS deps)
+# Deploy slskdn++ on any Kubernetes cluster (no TrueCharts/TrueNAS deps)
 
 # Image
 image:
-  repository: ghcr.io/snapetech-org/slskdn
+  repository: ghcr.io/burgercrisis/slskdNPlusPlus
   tag: ""
   pullPolicy: IfNotPresent
 
