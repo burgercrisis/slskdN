@@ -170,7 +170,7 @@ reject_literal .github/workflows/build-on-tag.yml 'copr_url = https://copr.fedor
 reject_literal .github/workflows/release-copr.yml 'copr_url = https://copr.fedoraproject.org'
 expect_literal .github/workflows/build-on-tag.yml 'copr-cli rich requests-gssapi'
 expect_literal .github/workflows/release-copr.yml 'copr-cli rich requests-gssapi'
-expect_literal .github/workflows/release-copr.yml 'copr_project="slskdn/slskdn"'
+expect_literal .github/workflows/release-copr.yml 'copr_project="burgercrisis/slskdNPlusPlus"'
 expect_literal .github/workflows/build-on-tag.yml 'copr-cli --debug build "$copr_project" "$srpm" --nowait'
 expect_literal .github/workflows/release-copr.yml 'copr-cli --debug build "$copr_project" "$srpm" --nowait'
 expect_literal .github/workflows/build-on-tag.yml 'for attempt in 1 2 3; do'
