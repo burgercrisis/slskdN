@@ -571,8 +571,9 @@ describe('Integrations', () => {
     fireEvent.click(screen.getAllByText('Save YAML')[1]);
 
     await waitFor(() => {
-      expect(optionsApi.updateYaml).toHaveBeenCalled();
+      expect(screen.queryByText('Notification integration settings saved to YAML.')).toBeInTheDocument();
     });
+    expect(optionsApi.updateYaml).toHaveBeenCalled();
     expect(optionsApi.updateYaml.mock.calls[0][0].yaml).toContain('pushover');
     expect(optionsApi.updateYaml.mock.calls[0][0].yaml).toContain(
       'user_key: pushover-user',
@@ -580,9 +581,6 @@ describe('Integrations', () => {
     expect(optionsApi.updateYaml.mock.calls[0][0].yaml).toContain(
       'token: pushover-token',
     );
-    expect(
-      screen.getByText('Notification integration settings saved to YAML.'),
-    ).toBeInTheDocument();
   });
 
   it('applies FTP integration settings without exposing secrets', async () => {
