@@ -75,7 +75,7 @@ const collectLocalizationReferences = () => {
   const rawJsxText = [];
   walkSourceFiles(sourceRoot, (filePath) => {
     const text = fs.readFileSync(filePath, 'utf8');
-    const scriptKind = /\.tsx?$/.test(filePath) ? ts.ScriptKind.TSX : ts.ScriptKind.JSX;
+    const scriptKind = filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
     const sourceFile = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, true, scriptKind);
     const relativeFile = path.relative(sourceRoot, filePath);
     const values = new Map();
