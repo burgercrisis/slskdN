@@ -353,7 +353,7 @@ describe('Integrations', () => {
     fireEvent.click(screen.getAllByText('Save YAML')[0]);
 
     await waitFor(() => {
-      expect(optionsApi.updateYaml).toHaveBeenCalled();
+      expect(screen.queryByText('Metadata and Servarr integration settings saved to YAML.')).toBeInTheDocument();
     });
 
     const yaml = optionsApi.updateYaml.mock.calls[0][0].yaml;
@@ -461,7 +461,7 @@ describe('Integrations', () => {
     fireEvent.click(screen.getAllByText('Save YAML')[2]);
 
     await waitFor(() => {
-      expect(optionsApi.updateYaml).toHaveBeenCalled();
+      expect(screen.queryByText('Source-feed integration settings saved to YAML.')).toBeInTheDocument();
     });
     expect(optionsApi.updateYaml.mock.calls[0][0].yaml).toContain('youtube');
     expect(optionsApi.updateYaml.mock.calls[0][0].yaml).toContain('api_key: youtube-key');
@@ -671,7 +671,7 @@ describe('Integrations', () => {
     fireEvent.click(screen.getAllByText('Save YAML')[3]);
 
     await waitFor(() => {
-      expect(optionsApi.updateYaml).toHaveBeenCalled();
+      expect(screen.queryByText('FTP integration settings saved to YAML.')).toBeInTheDocument();
     });
     expect(optionsApi.updateYaml.mock.calls[0][0].yaml).toContain('ftp');
     expect(optionsApi.updateYaml.mock.calls[0][0].yaml).toContain(
