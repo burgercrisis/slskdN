@@ -407,8 +407,8 @@ namespace slskd
                 using var http = httpClientFactory.CreateClient(Common.Security.OutboundUriGuard.NoRedirectHttpClientName);
 
                 var latestRelease = await GitHub.GetLatestReleaseInfo(
-                    organization: "snapetech",
-                    repository: "slskdn",
+                    organization: "burgercrisis",
+                    repository: "slskdNPlusPlus",
                     userAgent: $"slskdN v{Program.FullVersion}",
                     http: http);
                 var result = GitHub.CreateVersionCheckResult(latestRelease, DateTimeOffset.UtcNow);
