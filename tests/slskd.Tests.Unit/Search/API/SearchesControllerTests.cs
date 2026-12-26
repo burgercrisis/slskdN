@@ -59,7 +59,7 @@ public class SearchesControllerTests
                 It.IsAny<SearchOptions>(),
                 It.Is<List<string>>(providers => providers.SequenceEqual(new[] { "pod", "scene" })),
                 It.IsAny<string>(),
-                It.IsAny<Guid?>())),
+                It.IsAny<Guid?>()), 
             Times.Once);
     }
 
@@ -128,7 +128,7 @@ public class SearchesControllerTests
                 It.Is<SearchOptions>(options => options.SearchTimeout == 10000),
                 It.IsAny<List<string>>(),
                 It.IsAny<string>(),
-                It.IsAny<Guid?>())),
+                It.IsAny<Guid?>()), 
             Times.Once);
     }
 
@@ -167,7 +167,7 @@ public class SearchesControllerTests
                     options.FileLimit == 25000),
                 It.IsAny<List<string>>(),
                 It.IsAny<string>(),
-                It.IsAny<Guid?>())),
+                It.IsAny<Guid?>()), 
             Times.Once);
     }
 
@@ -209,7 +209,7 @@ public class SearchesControllerTests
                     options.FileLimit == 8),
                 It.IsAny<List<string>>(),
                 It.IsAny<string>(),
-                It.IsAny<Guid?>())),
+                It.IsAny<Guid?>()), 
             Times.Once);
     }
 
