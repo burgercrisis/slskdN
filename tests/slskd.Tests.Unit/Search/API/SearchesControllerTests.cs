@@ -4,6 +4,8 @@
 namespace slskd.Tests.Unit.Search.API;
 
 using System.Linq;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -349,8 +351,23 @@ public class SearchesControllerTests
 
     private static SearchesController CreateController(Mock<ISearchService>? searchService = null)
     {
-        return new SearchesController(
+        var controller = new SearchesController(
             (searchService ?? new Mock<ISearchService>()).Object,
             Mock.Of<IOptionsSnapshot<slskd.Options>>());
+
+        // Set up authentication context for [Authorize] attribute
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+                {
+                    new Claim(ClaimTypes.Name, "test"),
+                    new Claim(ClaimTypes.Role, "Administrator")
+                }, "TestAuth"))
+            }
+        };
+
+        return controller;
     }
 }
