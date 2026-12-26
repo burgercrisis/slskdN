@@ -36,7 +36,9 @@ public class SearchesControllerTests
                 It.IsAny<SearchQuery>(),
                 It.IsAny<SearchScope>(),
                 It.IsAny<SearchOptions>(),
-                It.IsAny<List<string>>()))
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>()))
             .ReturnsAsync(new slskd.Search.Search { Id = Guid.NewGuid(), SearchText = "hello world" });
 
         var controller = CreateController(searchService);
@@ -55,7 +57,9 @@ public class SearchesControllerTests
                 It.Is<SearchQuery>(query => query.Terms.SequenceEqual(new[] { "hello", "world" })),
                 It.IsAny<SearchScope>(),
                 It.IsAny<SearchOptions>(),
-                It.Is<List<string>>(providers => providers.SequenceEqual(new[] { "pod", "scene" }))),
+                It.Is<List<string>>(providers => providers.SequenceEqual(new[] { "pod", "scene" })),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>())),
             Times.Once);
     }
 
@@ -102,7 +106,9 @@ public class SearchesControllerTests
                 It.IsAny<SearchQuery>(),
                 It.IsAny<SearchScope>(),
                 It.IsAny<SearchOptions>(),
-                It.IsAny<List<string>>()))
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>()))
             .ReturnsAsync(new slskd.Search.Search { Id = Guid.NewGuid(), SearchText = "hello" });
 
         var controller = CreateController(searchService);
@@ -120,7 +126,9 @@ public class SearchesControllerTests
                 It.IsAny<SearchQuery>(),
                 It.IsAny<SearchScope>(),
                 It.Is<SearchOptions>(options => options.SearchTimeout == 10000),
-                It.IsAny<List<string>>()),
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>())),
             Times.Once);
     }
 
@@ -134,7 +142,9 @@ public class SearchesControllerTests
                 It.IsAny<SearchQuery>(),
                 It.IsAny<SearchScope>(),
                 It.IsAny<SearchOptions>(),
-                It.IsAny<List<string>>()))
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>()))
             .ReturnsAsync(new slskd.Search.Search { Id = Guid.NewGuid(), SearchText = "rare track" });
 
         var controller = CreateController(searchService);
@@ -155,7 +165,9 @@ public class SearchesControllerTests
                     options.SearchTimeout == 30000 &&
                     options.ResponseLimit == 250 &&
                     options.FileLimit == 25000),
-                It.IsAny<List<string>>()),
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>())),
             Times.Once);
     }
 
@@ -169,7 +181,9 @@ public class SearchesControllerTests
                 It.IsAny<SearchQuery>(),
                 It.IsAny<SearchScope>(),
                 It.IsAny<SearchOptions>(),
-                It.IsAny<List<string>>()))
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>()))
             .ReturnsAsync(new slskd.Search.Search { Id = Guid.NewGuid(), SearchText = "quick track" });
 
         var controller = CreateController(searchService);
@@ -193,7 +207,9 @@ public class SearchesControllerTests
                     options.SearchTimeout == 12000 &&
                     options.ResponseLimit == 7 &&
                     options.FileLimit == 8),
-                It.IsAny<List<string>>()),
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>())),
             Times.Once);
     }
 
@@ -293,7 +309,9 @@ public class SearchesControllerTests
                 It.IsAny<SearchQuery>(),
                 It.IsAny<SearchScope>(),
                 It.IsAny<SearchOptions>(),
-                It.IsAny<List<string>>()))
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>()))
             .ThrowsAsync(new ArgumentException("sensitive detail"));
 
         var controller = CreateController(searchService);
@@ -315,7 +333,9 @@ public class SearchesControllerTests
                 It.IsAny<SearchQuery>(),
                 It.IsAny<SearchScope>(),
                 It.IsAny<SearchOptions>(),
-                It.IsAny<List<string>>()))
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>()))
             .ThrowsAsync(new DuplicateTokenException("sensitive detail"));
 
         var controller = CreateController(searchService);
@@ -337,7 +357,9 @@ public class SearchesControllerTests
                 It.IsAny<SearchQuery>(),
                 It.IsAny<SearchScope>(),
                 It.IsAny<SearchOptions>(),
-                It.IsAny<List<string>>()))
+                It.IsAny<List<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid?>()))
             .ThrowsAsync(new InvalidOperationException("sensitive detail"));
 
         var controller = CreateController(searchService);
